@@ -67,6 +67,17 @@
 -keep @kotlinx.serialization.Serializable class com.music.bitchord.** { *; }
 -keep @kotlinx.serialization.Serializable class com.my.kizzy.** { *; }
 
+# ---- Spotify App Remote (vendored AAR) ----------------------------------------
+# Consumer rules inside a file-based AAR are not merged automatically. The AAR's
+# own proguard.txt suppresses these optional Jackson/Spotify annotation types;
+# repeat them here so release R8 does not fail on missing classes. Jackson
+# databind is also a real dependency now, so the mapper classes are present.
+-dontwarn com.fasterxml.jackson.**
+-dontwarn com.spotify.base.annotations.**
+-dontwarn com.spotify.protocol.types.*
+-dontwarn com.spotify.android.appremote.api.ContentApi$ContentType
+-dontwarn com.spotify.android.appremote.api.PlayerApi$StreamType
+
 # ---- WebView bridges ------------------------------------------------------------
 # PoToken minting and the Spotify token page call back into these from JavaScript.
 -keepclassmembers class * {

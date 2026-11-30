@@ -19,7 +19,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
  * grew. Compiling the module against the version the desktop actually
  * resolves keeps the compile-time link and the runtime link the same.
  */
-val cmp = "1.10.3"
+val cmp = "1.12.2"
 
 /** What the desktop graph resolves; see the comment above. */
 val CMP_DESKTOP =
@@ -27,7 +27,7 @@ val CMP_DESKTOP =
     // against a ShaderBrush.createShader that returns skia's Shader; 1.12 changed that return
     // type, so on 1.12 every blur dies with NoSuchMethodError. Windows stays on the plugin's
     // own 1.10.3 / skiko 0.9; only Linux moves to 1.12.
-    if (System.getProperty("os.name").contains("Windows", ignoreCase = true)) "1.10.3" else "1.12.0"
+    if (System.getProperty("os.name").contains("Windows", ignoreCase = true)) "1.12.2" else "1.12.2"
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
@@ -75,11 +75,11 @@ kotlin {
             api("org.jetbrains.compose.material:material-icons-extended:1.7.3")
             api("org.jetbrains.compose.components:components-resources:$cmp")
             api("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
-            api("io.coil-kt.coil3:coil-compose:3.0.4")
+            api("io.coil-kt.coil3:coil-compose:3.6.3")
             api("dev.chrisbanes.haze:haze:1.3.1")
             api("dev.chrisbanes.haze:haze-materials:1.3.1")
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }
         // Compiled against what the desktop actually resolves, not the phone's
         // pin — see the CMP_DESKTOP comment at the top of this file. Skia's
@@ -94,8 +94,8 @@ kotlin {
         }
         androidMain.dependencies {
             // The phone's own versions, so nothing here moves them.
-            implementation("androidx.activity:activity-compose:1.9.3")
-            implementation("androidx.core:core-ktx:1.15.0")
+            implementation("androidx.activity:activity-compose:1.13.0")
+            implementation("androidx.core:core-ktx:1.19.1")
             implementation("androidx.appcompat:appcompat:1.7.0")
             implementation("androidx.palette:palette-ktx:1.0.0")
         }

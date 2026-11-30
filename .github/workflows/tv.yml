@@ -34,6 +34,9 @@ concurrency:
   group: tv-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   tv:
     name: Android TV
@@ -72,15 +75,28 @@ jobs:
       - name: Build the TV dev APK
         run: ./gradlew :tv:assembleDevDebug
 
-      - name: Upload the TV dev APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: bitchord-tv-dev-debug
-          path: tv/build/outputs/apk/dev/debug/*universal*.apk
+      - name: Publish TV dev APK to GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: spotify-only-nightly
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --prerelease \
+              --title "BitChord Spotify-only nightly" \
+              --generate-notes --target "$GITHUB_SHA" || true
+          fi
+          gh release upload "$RELEASE_TAG" \
+            tv/build/outputs/apk/dev/debug/*universal*.apk \
+            --clobber
 
-      - name: Upload build reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: tv-build-reports
-          path: tv/build/reports/
+      - name: Publish TV build reports to GitHub Release
+        if: failure() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: spotify-only-nightly
+        run: |
+          if [ -d tv/build/reports ]; then
+            zip -qr tv-build-reports.zip tv/build/reports
+            gh release upload "$RELEASE_TAG" tv-build-reports.zip --clobber
+          fi

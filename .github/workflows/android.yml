@@ -5,6 +5,9 @@ on:
     branches: [main, spotify-only]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-prod-release:
     runs-on: ubuntu-latest
@@ -42,26 +45,21 @@ jobs:
     - name: Build Signed Prod Release APK
       run: ./gradlew assembleProdRelease
 
-    - name: Upload APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-prod-release-signed
-        path: app/build/outputs/apk/prod/release/*.apk
-
-    # Built by the same assembleProdRelease, with the same key. The watch app
-    # only pairs with a phone app signed by the same key, so a prod watch APK
-    # for these phone builds can only come from here, never a local build.
-    - name: Upload Wear OS APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-wear-prod-release-signed
-        path: wearos/build/outputs/apk/prod/release/*.apk
-
-    # The same assembleProdRelease builds the TV app too, with the same key, so
-    # release TV APKs come from this run instead of a local machine.
-    - name: Upload Android TV APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: bitchord-tv-prod-release-signed
-        path: tv/build/outputs/apk/prod/release/*.apk
-        if-no-files-found: error
+    # Artifact uploads are intentionally gone: this repository is out of
+    # Actions artifact quota. Release assets have no such per-run quota.
+    - name: Publish signed APKs to GitHub Release
+      if: github.event_name != 'pull_request'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        RELEASE_TAG: spotify-only-nightly
+      run: |
+        if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          gh release create "$RELEASE_TAG" --prerelease \
+            --title "BitChord Spotify-only nightly" \
+            --generate-notes --target "$GITHUB_SHA" || true
+        fi
+        gh release upload "$RELEASE_TAG" \
+          app/build/outputs/apk/prod/release/*.apk \
+          wearos/build/outputs/apk/prod/release/*.apk \
+          tv/build/outputs/apk/prod/release/*.apk \
+          --clobber
