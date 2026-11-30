@@ -120,6 +120,11 @@
                 android:value="true" />
         </service>
 
+        <service
+            android:name=".auth.LoginKeepAlive"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
         <!-- Android Auto support -->
         <meta-data
             android:name="com.google.android.gms.car.application"
