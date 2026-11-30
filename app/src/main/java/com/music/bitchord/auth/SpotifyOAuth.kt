@@ -147,7 +147,7 @@ object SpotifyOAuth {
 
     private fun postToken(form: FormBody): Tokens {
         val request = Request.Builder().url(TOKEN_URL).post(form).build()
-        Http.transportClient.newCall(request).execute().use { response ->
+        return Http.transportClient.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 if (body.contains("invalid_grant")) {
