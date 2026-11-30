@@ -143,17 +143,16 @@ object SpotifySession {
         if (_state.value is State.SigningIn) return@runCatching "already_signing_in"
         _state.value = State.SigningIn
         scope.launch {
-            runCatching { authorize(context) }
-                .onSuccess {
-                    completeWithTokens(it)
-                }
-                .onFailure { throwable ->
-                    if (throwable is CancellationException) return@onFailure
-                    DebugLog.e(TAG, "Spotify sign-in failed", throwable)
-                    _state.value = State.Error(
-                        throwable.message?.takeIf { it.isNotBlank() } ?: "Could not sign in to Spotify.",
-                    )
-                }
+            runCatching {
+                val tokenResponse = authorize(context)
+                completeWithTokens(tokenResponse)
+            }.onFailure { throwable ->
+                if (throwable is CancellationException) return@onFailure
+                DebugLog.e(TAG, "Spotify sign-in failed", throwable)
+                _state.value = State.Error(
+                    throwable.message?.takeIf { it.isNotBlank() } ?: "Could not sign in to Spotify.",
+                )
+            }
         }
         "started"
     }
@@ -231,7 +230,11 @@ object SpotifySession {
     }
 
     private suspend fun completeWithTokens(tokenResponse: TokenResponse) {
-        val profile = fetchProfile(tokenResponse.accessToken)
+        val profile = runCatching { fetchProfile(tokenResponse.accessToken) }
+            .getOrElse { throwable ->
+                DebugLog.e(TAG, "Spotify profile lookup failed; continuing with minimal profile", throwable)
+                SpotifyProfile()
+            }
         val next = Tokens(
             accessToken = tokenResponse.accessToken,
             refreshToken = tokenResponse.refreshToken ?: error("Spotify did not return a refresh token."),
@@ -300,25 +303,40 @@ object SpotifySession {
     }
 
     private suspend fun fetchProfile(accessToken: String): SpotifyProfile = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(ME_URL)
-            .header("Authorization", "Bearer $accessToken")
-            .build()
-        Http.transportClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Spotify account lookup failed (${response.code})")
-            val body = response.body.string()
-            val profile = json.decodeFromString<SpotifyUserProfile>(body)
-            SpotifyProfile(
-                id = profile.id,
-                displayName = profile.displayName,
-                email = profile.email,
-                country = profile.country,
-                product = profile.product,
-                images = profile.images.map { image ->
-                    SpotifyProfileImage(url = image.url, height = image.height, width = image.width)
-                },
-            )
+        var lastCode: Int? = null
+        repeat(3) { attempt ->
+            val request = Request.Builder()
+                .url(ME_URL)
+                .header("Authorization", "Bearer $accessToken")
+                .build()
+            Http.transportClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body.string()
+                    val profile = json.decodeFromString<SpotifyUserProfile>(body)
+                    return@withContext SpotifyProfile(
+                        id = profile.id,
+                        displayName = profile.displayName,
+                        email = profile.email,
+                        country = profile.country,
+                        product = profile.product,
+                        images = profile.images.map { image ->
+                            SpotifyProfileImage(url = image.url, height = image.height, width = image.width)
+                        },
+                    )
+                }
+                lastCode = response.code
+                if (response.code == 429 && attempt < 2) {
+                    val waitMs = response.header("Retry-After")?.toLongOrNull()?.times(1000L)
+                        ?: (1000L * (attempt + 1))
+                    runCatching { Thread.sleep(waitMs.coerceIn(500L, 5000L)) }
+                    return@repeat
+                }
+                if (response.code != 429) {
+                    error("Spotify account lookup failed (${response.code})")
+                }
+            }
         }
+        error("Spotify account lookup failed (${lastCode ?: 429})")
     }
 
     private fun postToken(form: FormBody): TokenResponse {
