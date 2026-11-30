@@ -441,6 +441,11 @@ dependencies {
     implementation("org.mozilla:rhino:1.8.1")
     implementation("org.mozilla:rhino-engine:1.8.1")
 
+    // ---- Spotify App Remote (the shared phone source is compiled into TV too) ----
+    // Keep in sync with app/build.gradle.kts: SpotifyRemoteController references this SDK.
+    implementation(files("../app/libs/spotify-app-remote-release-0.8.0.aar"))
+    implementation("com.google.code.gson:gson:2.11.0")
+
     // ---- Auth/session storage ----
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
