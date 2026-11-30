@@ -46,6 +46,7 @@ import com.music.bitchord.download.PlaylistSync
 import androidx.work.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
@@ -109,17 +110,33 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // available to the catalogue and player. Must follow AuthStore: both
         // encrypted stores share the Keystore master key on first launch.
         SpotifySession.init(this)
-        if (BuildConfig.SPOTIFY_CLIENT_ID.isNotBlank()) {
+        val spotifyClientId = SpotifySession.clientId.value
+        if (spotifyClientId.isNotBlank()) {
             SpotifyRemoteController.init(
                 this,
-                BuildConfig.SPOTIFY_CLIENT_ID,
-                BuildConfig.SPOTIFY_REDIRECT_URI,
+                spotifyClientId,
+                SpotifySession.redirectUri,
             )
         }
         SpotifyLibrary.auth = SpotifyLibrary.Auth {
             SpotifySession.accessToken()?.let { SpotifyLibrary.Tokens(it, null) }
         }
         SpotifyLibrary.refresh = { SpotifySession.refresh() }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+            .apply {
+                kotlinx.coroutines.launch {
+                    SpotifySession.clientId.drop(1).collect { id ->
+                        SpotifyRemoteController.disconnect()
+                        if (id.isNotBlank()) {
+                            SpotifyRemoteController.init(
+                                this@BitChordApplication,
+                                id,
+                                SpotifySession.redirectUri,
+                            )
+                        }
+                    }
+                }
+            }
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.

@@ -75,6 +75,12 @@ object SpotifySession {
     /** Refresh a minute early so a request in flight does not race expiry. */
     private const val EXPIRY_SKEW_MS = 60_000L
 
+    /**
+     * Fixed by the app manifest's SpotifyAuthActivity intent filter. The user
+     * must register this exact URI in their own Spotify developer application.
+     */
+    const val DEFAULT_REDIRECT_URI = "com.music.bitchord.spotify://callback"
+
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshLock = Mutex()
@@ -100,15 +106,18 @@ object SpotifySession {
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
+    private val _clientId = MutableStateFlow("")
+    val clientId: StateFlow<String> = _clientId.asStateFlow()
+
     val isLoggedIn: Boolean get() = tokens != null && _state.value !is State.SignedOut
 
-    val configured: Boolean get() = BuildConfig.SPOTIFY_CLIENT_ID.isNotBlank()
+    val configured: Boolean get() = _clientId.value.isNotBlank()
 
-    val redirectUri: String get() = BuildConfig.SPOTIFY_REDIRECT_URI
+    val redirectUri: String get() = DEFAULT_REDIRECT_URI
 
     /** A human-readable reason why login cannot start, or null when it can. */
     fun setupProblem(): String? = when {
-        !configured -> "No Spotify Client ID is configured for this build. See docs/SPOTIFY_SETUP.md."
+        !configured -> "Enter your Spotify app Client ID to continue."
         prefs == null -> "Encrypted storage is unavailable on this device; Spotify sign-in is disabled."
         else -> null
     }
@@ -116,6 +125,9 @@ object SpotifySession {
     fun init(context: Context) {
         this.context = context.applicationContext
         prefs = EncryptedPrefs.openSecure(context.applicationContext, "bitchord_spotify_oauth")
+        val storedClientId = prefs?.getString(KEY_CLIENT_ID, null)?.trim().orEmpty()
+            .ifBlank { BuildConfig.SPOTIFY_CLIENT_ID.trim() }
+        _clientId.value = storedClientId
         val stored = prefs?.let { store ->
             runCatching {
                 store.getString(KEY_TOKENS, null)?.let { json.decodeFromString<Tokens>(it) }
@@ -130,6 +142,24 @@ object SpotifySession {
         }
     }
 
+    /**
+     * Records the user's Spotify developer application Client ID. Tokens are
+     * issued for a specific client, so changing it discards the current session.
+     */
+    fun setClientId(value: String) {
+        val trimmed = value.trim()
+        if (trimmed == _clientId.value) return
+        tokens = null
+        pending = null
+        _account.value = null
+        prefs?.edit()
+            ?.remove(KEY_TOKENS)
+            ?.putString(KEY_CLIENT_ID, trimmed)
+            ?.commit()
+        _clientId.value = trimmed
+        _state.value = State.SignedOut
+    }
+
     /** Builds the authorization URL and records the verifier for the callback. */
     fun beginLogin(): Result<String> = runCatching {
         val problem = setupProblem()
@@ -139,7 +169,7 @@ object SpotifySession {
         pending = PendingLogin(verifier, stateValue)
         val uri = Uri.parse(AUTHORIZE_URL).buildUpon()
             .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("client_id", BuildConfig.SPOTIFY_CLIENT_ID)
+            .appendQueryParameter("client_id", _clientId.value)
             .appendQueryParameter("redirect_uri", redirectUri)
             .appendQueryParameter("scope", SCOPES)
             .appendQueryParameter("state", stateValue)
@@ -187,7 +217,7 @@ object SpotifySession {
                         .add("grant_type", "authorization_code")
                         .add("code", code)
                         .add("redirect_uri", redirectUri)
-                        .add("client_id", BuildConfig.SPOTIFY_CLIENT_ID)
+                        .add("client_id", _clientId.value)
                         .add("code_verifier", attempt.verifier)
                         .build(),
                 )
@@ -246,7 +276,7 @@ object SpotifySession {
                 FormBody.Builder()
                     .add("grant_type", "refresh_token")
                     .add("refresh_token", current.refreshToken)
-                    .add("client_id", BuildConfig.SPOTIFY_CLIENT_ID)
+                    .add("client_id", _clientId.value)
                     .build(),
             )
             val next = Tokens(
@@ -399,5 +429,6 @@ object SpotifySession {
     }
 
     private const val KEY_TOKENS = "tokens_v1"
+    private const val KEY_CLIENT_ID = "client_id_v1"
     private const val INVALID_GRANT = "spotify_invalid_grant"
 }
