@@ -861,5 +861,5 @@ object QualityUpgrade {
      * replaced — see [AudioCache]'s key factory for why sharing one entry
      * between two renditions corrupts both.
      */
-    fun cacheTag(uri: Uri): String? = uri.getQueryParameter(MARKER)
+    fun cacheTag(uri: Uri): String? = if (uri.isHierarchical) uri.getQueryParameter(MARKER) else null
 }
