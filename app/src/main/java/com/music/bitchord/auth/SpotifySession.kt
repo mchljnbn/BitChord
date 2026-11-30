@@ -177,7 +177,7 @@ object SpotifySession {
         // Loopback flow handles callback internally.
     }
 
-    private suspend fun authorize(context: Context): Tokens = withContext(Dispatchers.IO) {
+    private suspend fun authorize(context: Context): TokenResponse = withContext(Dispatchers.IO) {
         val verifier = randomUrlSafe(64)
         val challenge = challenge(verifier)
         val stateValue = randomUrlSafe(16)
@@ -219,7 +219,7 @@ object SpotifySession {
         }
     }
 
-    private fun exchangeCode(code: String, verifier: String, redirect: String): Tokens {
+    private fun exchangeCode(code: String, verifier: String, redirect: String): TokenResponse {
         val form = FormBody.Builder()
             .add("grant_type", "authorization_code")
             .add("code", code)

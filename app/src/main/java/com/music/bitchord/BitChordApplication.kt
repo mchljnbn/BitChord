@@ -122,21 +122,21 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             SpotifySession.accessToken()?.let { SpotifyLibrary.Tokens(it, null) }
         }
         SpotifyLibrary.refresh = { SpotifySession.refresh() }
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
-            .apply {
-                kotlinx.coroutines.launch {
-                    SpotifySession.clientId.drop(1).collect { id ->
-                        SpotifyRemoteController.disconnect()
-                        if (id.isNotBlank()) {
-                            SpotifyRemoteController.init(
-                                this@BitChordApplication,
-                                id,
-                                SpotifySession.redirectUri,
-                            )
-                        }
-                    }
+        val appScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
+        )
+        appScope.launch {
+            SpotifySession.clientId.drop(1).collect { id ->
+                SpotifyRemoteController.disconnect()
+                if (id.isNotBlank()) {
+                    SpotifyRemoteController.init(
+                        this@BitChordApplication,
+                        id,
+                        SpotifySession.redirectUri,
+                    )
                 }
             }
+        }
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.
