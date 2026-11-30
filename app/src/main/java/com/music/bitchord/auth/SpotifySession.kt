@@ -1,21 +1,19 @@
 package com.music.bitchord.auth
 
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.spotify.SpotifyUserProfile
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -25,95 +23,111 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.FormBody
 import okhttp3.Request
-import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.SocketException
 import java.security.MessageDigest
 import java.security.SecureRandom
 
 private const val TAG = "SpotifySession"
 
 /**
- * Single Spotify session, Square-style loopback OAuth + PKCE.
+ * The one Spotify account used by this fork.
  *
- * Uses the librespot keymaster client ID and the loopback redirect registered
- * for it, as in Square. The browser completes auth and redirects to 127.0.0.1;
- * a local listener captures the code and exchanges it for tokens.
+ * BitChord used to have two unrelated Spotify connections: a `sp_dc` cookie
+ * for the catalog/canvas integration, and a separate sign-in for the player.
+ * Both are gone. There is exactly one public-client OAuth session here, stored
+ * encrypted, restored on startup, and reused by the catalog and the player.
+ *
+ * The flow is Authorization Code + PKCE. No client secret exists on a device,
+ * and none is sent. The redirect is a custom scheme owned by this app's
+ * namespace; `SpotifyAuthActivity` receives it and hands the code back here.
  */
 object SpotifySession {
 
-    /** librespot keymaster client id, same as Square. */
-    const val CLIENT_ID = "65b708073fc0480ea92a077233ca87bd"
-
-    private const val REDIRECT_PORT = 5588
-    const val DEFAULT_REDIRECT_URI = "http://127.0.0.1:$REDIRECT_PORT/login"
-
+    /**
+     * Only what the app actually reads. `streaming` is included for App Remote
+     * authorization; Spotify grants it only to Premium accounts, which the
+     * Web API player requires anyway.
+     */
     private val SCOPES = listOf(
-        "app-remote-control",
-        "playlist-modify",
-        "playlist-modify-private",
-        "playlist-modify-public",
-        "playlist-read",
-        "playlist-read-collaborative",
-        "playlist-read-private",
-        "streaming",
-        "user-follow-modify",
-        "user-follow-read",
-        "user-library-modify",
-        "user-library-read",
-        "user-modify",
-        "user-modify-playback-state",
-        "user-modify-private",
-        "user-personalized",
-        "user-read-currently-playing",
-        "user-read-email",
-        "user-read-play-history",
-        "user-read-playback-position",
-        "user-read-playback-state",
         "user-read-private",
+        "user-read-email",
+        "user-library-read",
+        "user-library-modify",
         "user-read-recently-played",
         "user-top-read",
-    )
+        "user-read-playback-state",
+        "user-read-currently-playing",
+        "user-modify-playback-state",
+        "app-remote-control",
+        "streaming",
+        "playlist-read-private",
+        "playlist-read-collaborative",
+        "playlist-modify-private",
+        "playlist-modify-public",
+        "user-follow-read",
+        "user-follow-modify",
+        "ugc-image-upload",
+    ).joinToString(" ")
 
     private const val AUTHORIZE_URL = "https://accounts.spotify.com/authorize"
     private const val TOKEN_URL = "https://accounts.spotify.com/api/token"
     private const val ME_URL = "https://api.spotify.com/v1/me"
+
+    /** Refresh a minute early so a request in flight does not race expiry. */
     private const val EXPIRY_SKEW_MS = 60_000L
+
+    /**
+     * Fixed by the app manifest's SpotifyAuthActivity intent filter. The user
+     * must register this exact URI in their own Spotify developer application.
+     */
+    const val DEFAULT_REDIRECT_URI = "com.music.bitchord.spotify://callback"
 
     private val json = Json { ignoreUnknownKeys = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshLock = Mutex()
-    private val random = SecureRandom()
-    private val authLock = Any()
 
-    @Volatile private var appContext: Context? = null
-    @Volatile private var prefs: android.content.SharedPreferences? = null
-    @Volatile private var tokens: Tokens? = null
-    @Volatile private var activeReceiver: LoopbackReceiver? = null
+    @Volatile
+    private var context: Context? = null
+
+    @Volatile
+    private var prefs: android.content.SharedPreferences? = null
+
+    @Volatile
+    private var tokens: Tokens? = null
+
+    /** PKCE state is kept only in memory: a browser callback after a process
+     * restart is treated as an abandoned login rather than matched loosely. */
+    @Volatile
+    private var pending: PendingLogin? = null
 
     private val _state = MutableStateFlow<State>(State.SignedOut)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /** Public identity of the connected account, for settings and the avatar. */
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
-    private val _clientId = MutableStateFlow(CLIENT_ID)
+    private val _clientId = MutableStateFlow("")
     val clientId: StateFlow<String> = _clientId.asStateFlow()
 
     val isLoggedIn: Boolean get() = tokens != null && _state.value !is State.SignedOut
-    val configured: Boolean get() = CLIENT_ID.isNotBlank()
+
+    val configured: Boolean get() = _clientId.value.isNotBlank()
+
     val redirectUri: String get() = DEFAULT_REDIRECT_URI
 
+    /** A human-readable reason why login cannot start, or null when it can. */
     fun setupProblem(): String? = when {
+        !configured -> "Enter your Spotify app Client ID to continue."
         prefs == null -> "Encrypted storage is unavailable on this device; Spotify sign-in is disabled."
         else -> null
     }
 
     fun init(context: Context) {
-        appContext = context.applicationContext
+        this.context = context.applicationContext
         prefs = EncryptedPrefs.openSecure(context.applicationContext, "bitchord_spotify_oauth")
+        val storedClientId = prefs?.getString(KEY_CLIENT_ID, null)?.trim().orEmpty()
+            .ifBlank { BuildConfig.SPOTIFY_CLIENT_ID.trim() }
+        _clientId.value = storedClientId
         val stored = prefs?.let { store ->
             runCatching {
                 store.getString(KEY_TOKENS, null)?.let { json.decodeFromString<Tokens>(it) }
@@ -128,126 +142,125 @@ object SpotifySession {
         }
     }
 
-    /** Compatibility no-op: client ID is hardcoded to Square's keymaster ID. */
-    fun setClientId(@Suppress("UNUSED_PARAMETER") value: String) {
-        _clientId.value = CLIENT_ID
+    /**
+     * Records the user's Spotify developer application Client ID. Tokens are
+     * issued for a specific client, so changing it discards the current session.
+     */
+    fun setClientId(value: String) {
+        val trimmed = value.trim()
+        if (trimmed == _clientId.value) return
+        tokens = null
+        pending = null
+        _account.value = null
+        prefs?.edit()
+            ?.remove(KEY_TOKENS)
+            ?.putString(KEY_CLIENT_ID, trimmed)
+            ?.commit()
+        _clientId.value = trimmed
+        _state.value = State.SignedOut
     }
 
-    /**
-     * Starts the Square-style loopback OAuth flow. The browser opens; when the
-     * redirect hits 127.0.0.1:5588/login, the code is exchanged and stored.
-     */
+    /** Builds the authorization URL and records the verifier for the callback. */
     fun beginLogin(): Result<String> = runCatching {
-        val context = appContext ?: error("SpotifySession not initialized")
-        setupProblem()?.let { error(it) }
-        if (_state.value is State.SigningIn) return@runCatching "already_signing_in"
+        val problem = setupProblem()
+        if (problem != null) error(problem)
+        val verifier = randomUrlSafe(32)
+        val stateValue = randomUrlSafe(16)
+        pending = PendingLogin(verifier, stateValue)
+        val uri = Uri.parse(AUTHORIZE_URL).buildUpon()
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("client_id", _clientId.value)
+            .appendQueryParameter("redirect_uri", redirectUri)
+            .appendQueryParameter("scope", SCOPES)
+            .appendQueryParameter("state", stateValue)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("code_challenge", challenge(verifier))
+            .build()
+        _state.value = State.SigningIn
+        uri.toString()
+    }.onFailure {
+        _state.value = State.Error(it.message ?: "Could not start Spotify sign-in")
+    }
+
+    /** Called only by SpotifyAuthActivity, with the URI the browser returned to. */
+    fun completeLogin(uri: Uri?) {
+        val error = uri?.getQueryParameter("error")
+        if (error != null) {
+            pending = null
+            _state.value = State.Error(
+                if (error == "access_denied") "Spotify sign-in was cancelled."
+                else "Spotify sign-in failed: $error",
+            )
+            return
+        }
+        val code = uri?.getQueryParameter("code")
+        if (code.isNullOrBlank()) {
+            pending = null
+            _state.value = State.Error("Spotify returned no authorization code.")
+            return
+        }
+        val attempt = pending ?: run {
+            _state.value = State.Error("The Spotify sign-in expired. Please try again.")
+            return
+        }
+        if (attempt.state != uri.getQueryParameter("state")) {
+            pending = null
+            _state.value = State.Error("Spotify sign-in could not be verified. Please try again.")
+            return
+        }
+        pending = null
         _state.value = State.SigningIn
         scope.launch {
             runCatching {
-                val tokenResponse = authorize(context)
-                completeWithTokens(tokenResponse)
+                val response = postToken(
+                    FormBody.Builder()
+                        .add("grant_type", "authorization_code")
+                        .add("code", code)
+                        .add("redirect_uri", redirectUri)
+                        .add("client_id", _clientId.value)
+                        .add("code_verifier", attempt.verifier)
+                        .build(),
+                )
+                val profile = runCatching { fetchProfile(response.accessToken) }
+                    .getOrElse { throwable ->
+                        DebugLog.e(TAG, "Spotify profile lookup failed; continuing with minimal profile", throwable)
+                        SpotifyProfile()
+                    }
+                val next = Tokens(
+                    accessToken = response.accessToken,
+                    refreshToken = response.refreshToken
+                        ?: error("Spotify did not return a refresh token."),
+                    expiresAtMs = System.currentTimeMillis() + response.expiresIn * 1000L,
+                    scope = response.scope ?: SCOPES,
+                    profile = profile,
+                )
+                persist(next)
+                tokens = next
+                _account.value = profile.asAccount()
+                _state.value = State.SignedIn
             }.onFailure { throwable ->
-                if (throwable is CancellationException) return@onFailure
-                DebugLog.e(TAG, "Spotify sign-in failed", throwable)
+                DebugLog.e(TAG, "Spotify token exchange failed", throwable)
                 _state.value = State.Error(
-                    throwable.message?.takeIf { it.isNotBlank() } ?: "Could not sign in to Spotify.",
+                    throwable.message?.takeIf { it.isNotBlank() }
+                        ?: "Could not complete Spotify sign-in.",
                 )
             }
         }
-        "started"
     }
 
+    /** Cancels a login that never came back, without touching a session. */
     fun cancelLogin() {
-        cancelActiveAuthorization()
         if (_state.value is State.SigningIn) {
+            pending = null
             _state.value = if (tokens == null) State.SignedOut else State.SignedIn
         }
     }
 
-    fun cancelActiveAuthorization() {
-        synchronized(authLock) {
-            activeReceiver?.close()
-            activeReceiver = null
-        }
-    }
-
-    /** Compatibility for the old callback Activity; loopback flow does not use it. */
-    fun completeLogin(@Suppress("UNUSED_PARAMETER") uri: Uri?) {
-        // Loopback flow handles callback internally.
-    }
-
-    private suspend fun authorize(context: Context): TokenResponse = withContext(Dispatchers.IO) {
-        val verifier = randomUrlSafe(64)
-        val challenge = challenge(verifier)
-        val stateValue = randomUrlSafe(16)
-        cancelActiveAuthorization()
-        val receiver = LoopbackReceiver(REDIRECT_PORT)
-        synchronized(authLock) { activeReceiver = receiver }
-
-        val app = context.applicationContext
-        LoginKeepAlive.start(app)
-        coroutineContext.job.invokeOnCompletion {
-            receiver.close()
-            LoginKeepAlive.stop(app)
-        }
-
-        receiver.use {
-            val redirect = it.redirectUri
-            val authUri = Uri.parse(AUTHORIZE_URL).buildUpon()
-                .appendQueryParameter("client_id", CLIENT_ID)
-                .appendQueryParameter("response_type", "code")
-                .appendQueryParameter("redirect_uri", redirect)
-                .appendQueryParameter("scope", SCOPES.joinToString(" "))
-                .appendQueryParameter("code_challenge_method", "S256")
-                .appendQueryParameter("code_challenge", challenge)
-                .appendQueryParameter("state", stateValue)
-                .build()
-
-            withContext(Dispatchers.Main) {
-                runCatching {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, authUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }.onFailure { e -> throw e }
-            }
-
-            val callback = it.awaitRedirect()
-            check(callback.state == stateValue) { "OAuth state mismatch — request was not ours" }
-            val code = callback.code ?: error("authorization denied: ${callback.error}")
-            exchangeCode(code, verifier, redirect)
-        }
-    }
-
-    private fun exchangeCode(code: String, verifier: String, redirect: String): TokenResponse {
-        val form = FormBody.Builder()
-            .add("grant_type", "authorization_code")
-            .add("code", code)
-            .add("redirect_uri", redirect)
-            .add("client_id", CLIENT_ID)
-            .add("code_verifier", verifier)
-            .build()
-        return postToken(form)
-    }
-
-    private suspend fun completeWithTokens(tokenResponse: TokenResponse) {
-        val profile = runCatching { fetchProfile(tokenResponse.accessToken) }
-            .getOrElse { throwable ->
-                DebugLog.e(TAG, "Spotify profile lookup failed; continuing with minimal profile", throwable)
-                SpotifyProfile()
-            }
-        val next = Tokens(
-            accessToken = tokenResponse.accessToken,
-            refreshToken = tokenResponse.refreshToken ?: error("Spotify did not return a refresh token."),
-            expiresAtMs = System.currentTimeMillis() + tokenResponse.expiresIn * 1000L,
-            scope = tokenResponse.scope ?: SCOPES.joinToString(" "),
-            profile = profile,
-        )
-        persist(next)
-        tokens = next
-        _account.value = profile.asAccount()
-        _state.value = State.SignedIn
-    }
-
+    /**
+     * Returns a usable access token, refreshing at most once at a time. Every
+     * caller — catalog, artwork, player — goes through here, so parallel
+     * screens cannot start competing refresh requests.
+     */
     suspend fun accessToken(): String? {
         val current = tokens ?: return null
         if (System.currentTimeMillis() < current.expiresAtMs - EXPIRY_SKEW_MS) {
@@ -258,18 +271,23 @@ object SpotifySession {
 
     suspend fun refresh(): String? = refreshLock.withLock {
         val current = tokens ?: return@withLock null
+        // Another caller may have refreshed while this one waited for the lock.
         if (System.currentTimeMillis() < current.expiresAtMs - EXPIRY_SKEW_MS) {
             return@withLock current.accessToken
         }
         runCatching {
-            val form = FormBody.Builder()
-                .add("grant_type", "refresh_token")
-                .add("refresh_token", current.refreshToken)
-                .add("client_id", CLIENT_ID)
-                .build()
-            val response = postToken(form)
+            val response = postToken(
+                FormBody.Builder()
+                    .add("grant_type", "refresh_token")
+                    .add("refresh_token", current.refreshToken)
+                    .add("client_id", _clientId.value)
+                    .build(),
+            )
             val next = Tokens(
                 accessToken = response.accessToken,
+                // Spotify does not always rotate the refresh token. Keep the
+                // old one when a new one is omitted, but never keep a rotated
+                // one that arrived after an overlapping refresh.
                 refreshToken = response.refreshToken ?: current.refreshToken,
                 expiresAtMs = System.currentTimeMillis() + response.expiresIn * 1000L,
                 scope = response.scope ?: current.scope,
@@ -287,8 +305,8 @@ object SpotifySession {
     }
 
     fun signOut(result: State = State.SignedOut) {
-        cancelActiveAuthorization()
         tokens = null
+        pending = null
         _account.value = null
         prefs?.edit()?.clear()?.apply()
         _state.value = result
@@ -311,7 +329,7 @@ object SpotifySession {
                 .build()
             Http.transportClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    val body = response.body.string()
+                    val body = response.body?.string() ?: error("Empty Spotify account response")
                     val profile = json.decodeFromString<SpotifyUserProfile>(body)
                     return@withContext SpotifyProfile(
                         id = profile.id,
@@ -320,7 +338,11 @@ object SpotifySession {
                         country = profile.country,
                         product = profile.product,
                         images = profile.images.map { image ->
-                            SpotifyProfileImage(url = image.url, height = image.height, width = image.width)
+                            SpotifyProfileImage(
+                                url = image.url,
+                                height = image.height,
+                                width = image.width,
+                            )
                         },
                     )
                 }
@@ -339,18 +361,21 @@ object SpotifySession {
         error("Spotify account lookup failed (${lastCode ?: 429})")
     }
 
-    private fun postToken(form: FormBody): TokenResponse {
-        val request = Request.Builder().url(TOKEN_URL).post(form).build()
+    private suspend fun postToken(body: FormBody): TokenResponse = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(TOKEN_URL)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .post(body)
+            .build()
         Http.transportClient.newCall(request).execute().use { response ->
-            val text = response.body.string()
+            val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 if (text.contains("invalid_grant", ignoreCase = true)) {
                     error(INVALID_GRANT)
                 }
-                error("token request failed (${response.code}): $text")
+                error("Spotify token request failed (${response.code})")
             }
-            val obj = json.decodeFromString<TokenResponse>(text)
-            return obj
+            json.decodeFromString<TokenResponse>(text)
         }
     }
 
@@ -364,9 +389,11 @@ object SpotifySession {
 
     private fun randomUrlSafe(bytes: Int): String {
         val buffer = ByteArray(bytes)
-        random.nextBytes(buffer)
+        SecureRandom().nextBytes(buffer)
         return Base64.encodeToString(buffer, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
+
+    private data class PendingLogin(val verifier: String, val state: String)
 
     @Serializable
     data class Tokens(
@@ -377,6 +404,7 @@ object SpotifySession {
         val profile: SpotifyProfile,
     )
 
+    /** Stored profile; [SpotifySession.account] exposes it as BitChord's Account. */
     @Serializable
     data class SpotifyProfile(
         val id: String = "",
@@ -388,6 +416,7 @@ object SpotifySession {
     ) {
         val avatarUrl: String? get() = images.firstOrNull()?.url
         val isPremium: Boolean get() = product.equals("premium", ignoreCase = true)
+
         fun asAccount() = Account(
             name = displayName ?: email.orEmpty(),
             email = email.orEmpty(),
@@ -418,69 +447,7 @@ object SpotifySession {
         data class Error(val message: String) : State
     }
 
-    private data class PendingLogin(val verifier: String, val state: String)
-    private data class LoopbackCallback(val code: String?, val state: String?, val error: String?)
-
-    private class LoopbackReceiver(port: Int) : AutoCloseable {
-        private val server: ServerSocket
-        val redirectUri: String
-
-        init {
-            var bound: ServerSocket? = null
-            var lastEx: IOException? = null
-            for (attempt in 1..5) {
-                try {
-                    bound = ServerSocket().apply {
-                        reuseAddress = true
-                        bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 8)
-                        soTimeout = 2 * 60 * 1000
-                    }
-                    break
-                } catch (e: IOException) {
-                    lastEx = e
-                    if (attempt < 5) runCatching { Thread.sleep(120L * attempt) }
-                }
-            }
-            server = bound ?: throw (lastEx ?: IOException("Unable to bind loopback on port $port"))
-            redirectUri = "http://${server.inetAddress.hostAddress}:${server.localPort}/login"
-        }
-
-        fun awaitRedirect(): LoopbackCallback {
-            while (true) {
-                val socket = try {
-                    server.accept()
-                } catch (e: SocketException) {
-                    if (server.isClosed) throw CancellationException("OAuth loopback receiver was closed", e)
-                    throw e
-                }
-                serve(socket)?.let { return it }
-            }
-        }
-
-        private fun serve(socket: java.net.Socket): LoopbackCallback? = socket.use {
-            it.soTimeout = 5_000
-            val requestLine = try { it.getInputStream().bufferedReader().readLine() } catch (_: java.net.SocketTimeoutException) { null } ?: return null
-            val target = requestLine.split(' ').getOrNull(1) ?: return null
-            val writer = it.getOutputStream().writer()
-            if (!target.startsWith("/login")) {
-                writer.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
-                writer.flush()
-                return null
-            }
-            val uri = Uri.parse("http://127.0.0.1$target")
-            val page = "<html><body><h2>You can return to BitChord.</h2></body></html>"
-            writer.write("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${page.toByteArray().size}\r\nConnection: close\r\n\r\n$page")
-            writer.flush()
-            LoopbackCallback(
-                code = uri.getQueryParameter("code"),
-                state = uri.getQueryParameter("state"),
-                error = uri.getQueryParameter("error"),
-            )
-        }
-
-        override fun close() { runCatching { server.close() } }
-    }
-
     private const val KEY_TOKENS = "tokens_v1"
+    private const val KEY_CLIENT_ID = "client_id_v1"
     private const val INVALID_GRANT = "spotify_invalid_grant"
 }
