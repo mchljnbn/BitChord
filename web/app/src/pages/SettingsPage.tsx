@@ -1,7 +1,7 @@
 import { ChevronRight, Users } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
-import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
+import { SiApplemusic, SiDiscord, SiYoutubemusic } from 'react-icons/si';
 import { PageHeader } from '@/components/PageHeader';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { useDiscord } from '@/extension/useDiscord';
@@ -12,7 +12,7 @@ import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
-import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
+import { AppleMusicIntegration, AppleMusicToggles, DiscordIntegration, LyricSourcesAccess, Toggle } from './IntegrationSettings';
 import { settingsUi } from './settingsStyles';
 
 const LyricsSettings = lazy(() => import('@/shell/LyricsSettings').then((m) => ({ default: m.LyricsSettings })));
@@ -88,11 +88,6 @@ export default function SettingsPage() {
             <span className={settingsUi.integrationName}>YouTube Music</span>
             <span className={settingsUi.value}>{youtubeText(yt)}</span>
           </div>
-          <div className={settingsUi.integration}>
-            <Glyph Icon={SiSpotify} color="#1ed760" />
-            <span className={settingsUi.integrationName}>Spotify</span>
-            {present ? <SpotifyIntegration /> : <span className={settingsUi.value}>Needs the extension</span>}
-          </div>
           {present && discord.state === 'ready' && discord.discord.available && (
             <LinkRow to="/settings/discord" icon={<Glyph Icon={SiDiscord} color="#5865f2" />} title="Discord" value={discordText} />
           )}
@@ -114,7 +109,6 @@ export default function SettingsPage() {
             checked={shareHistory}
             onChange={setShareHistory}
           />
-          <CanvasToggle />
         </section>
 
         <h2 className={settingsUi.sectionHeader}>Apple Music</h2>

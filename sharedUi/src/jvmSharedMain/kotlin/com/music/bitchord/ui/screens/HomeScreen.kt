@@ -570,10 +570,6 @@ internal fun localizeShelfTitle(title: String): String {
             trimmed.equals("Nghệ sĩ", ignoreCase = true) ||
             trimmed.equals("アーティスト", ignoreCase = true) ->
             stringResource(Res.string.artists)
-        trimmed.equals("Subscriptions", ignoreCase = true) ||
-            trimmed.equals("Đã đăng ký", ignoreCase = true) ||
-            trimmed.equals("登録チャンネル", ignoreCase = true) ->
-            stringResource(Res.string.subscriptions)
         trimmed.equals("Trending community playlists", ignoreCase = true) ||
             trimmed.equals("Danh sách phát cộng đồng thịnh hành", ignoreCase = true) ||
             trimmed.equals("Danh sách phát thịnh hành trong cộng đồng người dùng", ignoreCase = true) ||
@@ -645,10 +641,6 @@ internal fun localizeShelfTitle(title: String): String {
             trimmed.equals("Buổi hòa nhạc", ignoreCase = true) ||
             trimmed.equals("コンサート", ignoreCase = true) ->
             stringResource(Res.string.shelf_concerts)
-        trimmed.startsWith("Shorts", ignoreCase = true) ||
-            trimmed.equals("Shorts nổi bật", ignoreCase = true) ||
-            trimmed.equals("ショート", ignoreCase = true) ->
-            stringResource(Res.string.shelf_shorts)
         trimmed.equals("Trending", ignoreCase = true) ||
             trimmed.equals("Thịnh hành", ignoreCase = true) ||
             trimmed.equals("急上昇", ignoreCase = true) ->
@@ -669,10 +661,6 @@ internal fun localizeShelfSubtitle(subtitle: String): String {
             trimmed.equals("Từ cộng đồng", ignoreCase = true) ||
             trimmed.equals("コミュニティより", ignoreCase = true) ->
             stringResource(Res.string.shelf_from_the_community)
-        trimmed.equals("YouTube Charts", ignoreCase = true) ||
-            trimmed.equals("Bảng xếp hạng YouTube", ignoreCase = true) ||
-            trimmed.equals("YouTube チャート", ignoreCase = true) ->
-            stringResource(Res.string.shelf_youtube_charts)
         else -> subtitle
     }
 }

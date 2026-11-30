@@ -1,16 +1,9 @@
 package com.music.bitchord.ui.tv.auth
 
-import android.content.Context
 import android.util.Log
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.model.SearchFilter
-import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
@@ -38,7 +31,6 @@ object TvAuthServer {
 
     private var serverSocket: ServerSocket? = null
     private val isRunning = AtomicBoolean(false)
-    private val scope = CoroutineScope(Dispatchers.IO)
 
     // Remote callbacks
     var statusProvider: (() -> TvRemoteStatus)? = null
@@ -75,9 +67,7 @@ object TvAuthServer {
         return null
     }
 
-    suspend fun start(
-        onCookieReceived: ((String) -> Unit)? = null,
-    ): Pair<Int, String>? = withContext(Dispatchers.IO) {
+    suspend fun start(): Pair<Int, String>? = withContext(Dispatchers.IO) {
         stop()
 
         val ip = getLocalIpAddress() ?: return@withContext null
@@ -95,7 +85,7 @@ object TvAuthServer {
                 while (isRunning.get() && !socket.isClosed) {
                     try {
                         val client = socket.accept()
-                        handleClient(client, onCookieReceived)
+                        handleClient(client)
                     } catch (e: Exception) {
                         if (!isRunning.get()) break
                     }
@@ -117,7 +107,7 @@ object TvAuthServer {
         serverSocket = null
     }
 
-    private fun handleClient(client: Socket, onCookieReceived: ((String) -> Unit)?) {
+    private fun handleClient(client: Socket) {
         Thread {
             try {
                 val reader = BufferedReader(InputStreamReader(client.getInputStream()))
@@ -189,33 +179,7 @@ object TvAuthServer {
                         sendJsonResponse(writer, """{"success":true}""")
                     }
 
-                    // 3. API: Search Music from Phone
-                    path == "/api/search" -> {
-                        val q = parseQueryParam(query, "q") ?: ""
-                        if (q.isBlank()) {
-                            sendJsonResponse(writer, "[]")
-                        } else {
-                            scope.launch {
-                                val results = YtMusicRepository.search(q, SearchFilter.SONGS).getOrDefault(emptyList())
-                                val arr = JSONArray()
-                                results.take(15).forEach { item ->
-                                    val song = (item as? SearchResult.Track)?.song
-                                    if (song != null) {
-                                        val itemObj = JSONObject().apply {
-                                            put("videoId", song.videoId)
-                                            put("title", song.title)
-                                            put("subtitle", song.artist)
-                                            put("thumbnailUrl", song.thumbnailUrl ?: "")
-                                        }
-                                        arr.put(itemObj)
-                                    }
-                                }
-                                sendJsonResponse(writer, arr.toString())
-                            }
-                        }
-                    }
-
-                    // 4. API: Play Song from Phone Search
+                    // 3. API: Play a Song from a Phone
                     path == "/api/play" -> {
                         val videoId = parseFormParam(requestBody, "videoId") ?: parseQueryParam(query, "videoId")
                         val title = parseFormParam(requestBody, "title") ?: parseQueryParam(query, "title") ?: "Track"
@@ -229,25 +193,14 @@ object TvAuthServer {
                         sendJsonResponse(writer, """{"success":true}""")
                     }
 
-                    // 5. Auth Cookie Submission
-                    path == "/submit" && method == "POST" -> {
-                        val cookieValue = parseCookieFromBody(requestBody)
-                        if (!cookieValue.isNullOrBlank()) {
-                            onCookieReceived?.invoke(cookieValue)
-                            sendHtmlResponse(writer, getSuccessHtml())
-                        } else {
-                            sendHtmlResponse(writer, getAuthHtml(error = "No cookie detected. Please follow the instructions."))
-                        }
-                    }
-
-                    // 6. Mobile Web Remote Control Page (/remote)
+                    // 4. Mobile Web Remote Control Page (/remote)
                     path == "/remote" -> {
                         sendHtmlResponse(writer, getRemoteControlHtml())
                     }
 
-                    // 7. Default Landing & Auth Page (/)
+                    // 5. Default Landing: where to sign in, and how to reach the remote
                     else -> {
-                        sendHtmlResponse(writer, getAuthHtml())
+                        sendHtmlResponse(writer, getSignInHtml())
                     }
                 }
             } catch (e: Exception) {
@@ -295,31 +248,8 @@ object TvAuthServer {
         return parseFormParam(query, param)
     }
 
-    private fun parseCookieFromBody(body: String): String? {
-        if (body.startsWith("cookie=")) {
-            val raw = body.substring("cookie=".length)
-            return try {
-                URLDecoder.decode(raw, "UTF-8").trim()
-            } catch (_: Exception) {
-                raw.trim()
-            }
-        }
-        val pairs = body.split("&")
-        for (pair in pairs) {
-            val idx = pair.indexOf("=")
-            if (idx > 0) {
-                val key = URLDecoder.decode(pair.substring(0, idx), "UTF-8")
-                val value = URLDecoder.decode(pair.substring(idx + 1), "UTF-8").trim()
-                if (key == "cookie" && value.isNotBlank()) {
-                    return value
-                }
-            }
-        }
-        return null
-    }
-
     // ─────────────────────────────────────────────────────────────────────────
-    // HTML Templates: Apple TV Mobile Remote & Google Sign-In Pages
+    // HTML Templates: Apple TV Mobile Remote & Phone Sign-In Pages
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun getRemoteControlHtml(): String = """
@@ -351,15 +281,6 @@ body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSys
 .dpad-row { display: flex; gap: 8px; }
 .dpad-btn { width: 72px; height: 54px; border-radius: 14px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #FFF; font-size: 16px; font-weight: bold; cursor: pointer; }
 .dpad-ok { background: #FA2D48; border-color: #FA2D48; }
-.search-card { width: 100%; max-width: 400px; }
-.search-input { width: 100%; height: 44px; border-radius: 14px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.18); color: #FFF; padding: 0 14px; font-size: 15px; outline: none; }
-.search-results { margin-top: 10px; max-height: 220px; overflow-y: auto; }
-.result-item { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 10px; cursor: pointer; margin-bottom: 4px; }
-.result-item:hover { background: rgba(255,255,255,0.1); }
-.result-thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; }
-.result-text { flex: 1; min-width: 0; }
-.result-title { font-size: 13px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.result-sub { font-size: 11px; color: #888; }
 </style>
 </head>
 <body>
@@ -403,11 +324,6 @@ body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSys
   </div>
 </div>
 
-<div class="card search-card">
-  <input type="text" class="search-input" id="sQuery" placeholder="Search song to play on TV..." onkeydown="if(event.key==='Enter')searchMusic()" />
-  <div class="search-results" id="sResults"></div>
-</div>
-
 <script>
 let dur = 0;
 function fmtTime(ms) {
@@ -440,24 +356,6 @@ function handleSeek(e) {
   let targetMs = Math.floor(pct * dur);
   sendAction('seek', '&ms=' + targetMs);
 }
-function searchMusic() {
-  let q = document.getElementById('sQuery').value;
-  if (!q) return;
-  fetch('/api/search?q=' + encodeURIComponent(q)).then(r => r.json()).then(items => {
-    let container = document.getElementById('sResults');
-    container.innerHTML = '';
-    items.forEach(item => {
-      let div = document.createElement('div');
-      div.className = 'result-item';
-      div.innerHTML = '<img class="result-thumb" src="' + (item.thumbnailUrl || '') + '" /><div class="result-text"><div class="result-title">' + item.title + '</div><div class="result-sub">' + item.subtitle + '</div></div>';
-      div.onclick = () => {
-        fetch('/api/play?videoId=' + encodeURIComponent(item.videoId) + '&title=' + encodeURIComponent(item.title) + '&artist=' + encodeURIComponent(item.subtitle) + '&thumbnailUrl=' + encodeURIComponent(item.thumbnailUrl), { method: 'POST' });
-        container.innerHTML = '<div style="padding:10px;text-align:center;color:#00E5FF;">Playing ' + item.title + ' on TV!</div>';
-      };
-      container.appendChild(div);
-    });
-  });
-}
 setInterval(updateStatus, 1200);
 updateStatus();
 </script>
@@ -465,77 +363,36 @@ updateStatus();
 </html>
 """.trimIndent()
 
-    private fun getAuthHtml(error: String? = null): String = """
+    private fun getSignInHtml(): String = """
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BitChord TV • 1-Tap Sign In</title>
+<title>BitChord TV • Sign In</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: #08080B; color: #FFF; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; }
 .card { width: 100%; max-width: 460px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 24px; padding: 24px; margin-bottom: 20px; backdrop-filter: blur(24px); }
-.btn-google { width: 100%; height: 52px; background: #FFFFFF; color: #000; border: none; border-radius: 16px; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; box-shadow: 0 4px 16px rgba(255,255,255,0.15); }
 .btn-primary { width: 100%; height: 50px; background: #FA2D48; color: #FFF; border: none; border-radius: 14px; font-size: 16px; font-weight: bold; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
-.btn-secondary { width: 100%; height: 48px; background: rgba(255,255,255,0.14); color: #FFF; border: none; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer; text-decoration: none; display: flex; align-items: center; justify-content: center; margin-top: 12px; }
-textarea { width: 100%; height: 90px; background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.2); border-radius: 14px; color: #FFF; padding: 12px; font-size: 13px; font-family: monospace; margin-top: 10px; outline: none; }
 .step-box { background: rgba(255,255,255,0.05); border-radius: 14px; padding: 14px; margin-top: 14px; font-size: 13px; line-height: 1.5; color: #DDD; }
 </style>
 </head>
 <body>
 <div class="card" style="text-align: center;">
   <div style="width: 52px; height: 52px; border-radius: 50%; background: #FA2D48; margin: 0 auto 12px; display: flex; align-items: center; justify-content: center; font-size: 24px;">♪</div>
-  <h1 style="font-size: 22px; font-weight: 800; margin-bottom: 6px;">Sign In to BitChord TV</h1>
-  <p style="font-size: 14px; color: #A0A0AB;">Fast & easy login from your mobile phone</p>
+  <h1 style="font-size: 22px; font-weight: 800; margin-bottom: 6px;">Sign In from the Phone App</h1>
+  <p style="font-size: 14px; color: #A0A0AB;">Open BitChord on your phone and connect Spotify there.</p>
 
   <div class="step-box" style="text-align: left; margin-top: 18px;">
-    <strong>Option 1 (Fastest):</strong>
     <ol style="margin-left: 18px; margin-top: 6px;">
-      <li>Tap the button below to open YouTube Music in your browser.</li>
-      <li>Sign in with your Google Account if not already logged in.</li>
-      <li>Return here and paste your cookie, or use the 1-click script to log in automatically!</li>
+      <li>Open BitChord on your phone.</li>
+      <li>Sign in to Spotify, or check the connection in Settings.</li>
+      <li>Your library, playlists and recommendations appear on this TV.</li>
     </ol>
   </div>
 
-  <a href="https://music.youtube.com" target="_blank" class="btn-google">
-    <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.34 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.34 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/></svg>
-    Open YouTube Music on Phone
-  </a>
-</div>
-
-<div class="card">
-  <h2 style="font-size: 17px; font-weight: bold; margin-bottom: 8px;">Direct Session Submission</h2>
-  <p style="font-size: 13px; color: #AAA; line-height: 1.4;">Paste your YouTube Music session cookie / headers to immediately log in on TV:</p>
-  ${if (error != null) "<div style='color:#FF375F;font-size:13px;margin-top:8px;'>$error</div>" else ""}
-  <form action="/submit" method="POST">
-    <textarea name="cookie" placeholder="Paste SAPISID / Session Cookie here..."></textarea>
-    <button type="submit" class="btn-primary">Connect Account to TV</button>
-  </form>
-</div>
-</body>
-</html>
-""".trimIndent()
-
-    private fun getSuccessHtml(): String = """
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BitChord TV • Connected</title>
-<style>
-body { background: #08080B; color: #FFF; font-family: -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 20px; text-align: center; }
-.card { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 24px; padding: 32px; max-width: 380px; }
-.btn { display: inline-block; background: #FA2D48; color: #FFF; padding: 12px 24px; border-radius: 14px; text-decoration: none; font-weight: bold; margin-top: 18px; }
-</style>
-</head>
-<body>
-<div class="card">
-  <div style="font-size: 48px; margin-bottom: 12px;">✅</div>
-  <h1 style="font-size: 22px; font-weight: bold; margin-bottom: 8px;">Paired Successfully!</h1>
-  <p style="font-size: 14px; color: #AAA;">Your BitChord TV is now connected. You can now use the mobile remote to control playback.</p>
-  <a href="/remote" class="btn">📱 Open TV Remote</a>
+  <a href="/remote" class="btn-primary">Open TV Remote</a>
 </div>
 </body>
 </html>

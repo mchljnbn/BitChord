@@ -5,7 +5,12 @@ import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.QueueTier
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
@@ -78,8 +83,16 @@ fun autoplayQueueNeedsRefresh(
 /**
  * Finds the YouTube id that should seed AutoPlay for a song. Module tracks do not
  * carry YouTube ids, so they are matched on YouTube before the radio request.
+ * Spotify rows have no YouTube seed at all and return null.
  */
 suspend fun youtubeSeedFor(song: Song): String? {
+    // Spotify rows are played by Spotify and have no YouTube radio to seed.
+    if (song.isUnresolvedSpotify ||
+        song.videoId.startsWith(SPOTIFY_TRACK_PREFIX) ||
+        song.videoId.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+        song.videoId.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+        song.videoId.startsWith(SPOTIFY_PAGE_PREFIX)
+    ) return null
     if (SourceRegistry.parseTrackKey(song.videoId) == null) return song.videoId
     val target = TrackMatcher.targetOf(song)
     val query = TrackMatcher.queries(target).firstOrNull() ?: return null

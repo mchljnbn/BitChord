@@ -1,6 +1,12 @@
 # Build BitChord Web: a React + Vite web player with a companion browser extension
 
-You are building the web version of BitChord, an existing Android/desktop music player whose code is in this repository. The web app streams from YouTube Music and from user-added HTTP addons, has Listen Together and Replay, and has YouTube Music, Spotify and Discord integrations. A companion browser extension does the networking and sign-in work that a web page isn't allowed to do. The UI replicates the Apple Music web player (music.apple.com).
+> Historical document from the upstream YouTube Music client. It does **not**
+> describe this Spotify-only Android fork and is kept only as design context.
+> The Android fork uses official OAuth/PKCE with the Web API and App Remote; it
+> does not implement a web Spotify client, and no private Spotify path belongs
+> in this web tree.
+
+You are building the web version of BitChord, an existing Android/desktop music player whose code is in this repository. The web app streams from YouTube Music and from user-added HTTP addons, has Listen Together and Replay, and has YouTube Music and Discord integrations. A companion browser extension does the networking and sign-in work that a web page isn't allowed to do. The UI replicates the Apple Music web player (music.apple.com).
 
 This document records decisions that were already made. Don't reopen them; where something is genuinely undecided, it says so.
 
@@ -15,7 +21,7 @@ This document records decisions that were already made. Don't reopen them; where
   - Use one package manager (pnpm workspaces) across all three.
 - **The Kotlin code is the specification.** Every feature below has a working implementation in `shared/`, `app/` or `backend/`. Read it before writing the TypeScript version.
   - Port the reference behaviour faithfully first. Simplify only once you have evidence a piece is unnecessary. In this codebase, lines that looked redundant have more than once turned out to be the actual fix.
-- **Probe real responses before writing a parser.** Before writing parsers for InnerTube, addons, lyric providers or Spotify, capture a real response and save it under `web/fixtures/`.
+- **Probe real responses before writing a parser.** Before writing parsers for InnerTube, addons or lyric providers, capture a real response and save it under `web/fixtures/`.
   - A lenient JSON parser turns a wrong envelope into an empty list instead of an error, so test against those captured fixtures.
 - **Read the project memory index first** (`MEMORY.md` in the Claude project memory). The relevant entries are:
   - Listen Together party server and its sync bugs.
@@ -59,7 +65,7 @@ The only server is an Oracle Always Free `VM.Standard.E2.1.Micro`: 1/8 OCPU, 1 G
 
 - Detect the extension on startup (section 4.2).
 - If it's missing:
-  - YouTube playback, YouTube sign-in, Spotify and Discord show an install prompt instead of their features. Style it like Apple Music's own "sign in" banners, not as an error.
+  - YouTube playback, YouTube sign-in and Discord show an install prompt instead of their features. Style it like Apple Music's own "sign in" banners, not as an error.
   - Addons and lyric providers that allow cross-site requests (CORS) still work.
 - On mobile browsers, which can't install extensions, show a banner pointing to the Android app.
 
@@ -132,8 +138,7 @@ The extension is the networking layer and the identity layer:
 
 1. **Network bridge.** It sets headers YouTube requires and adds CORS headers to responses, so the page can talk to YouTube directly. It also lets the page reach addons and lyric providers that don't allow cross-site requests.
 2. **Integration 1, YouTube Music:** signed-in requests using the user's own browser session.
-3. **Integration 2, Spotify:** library and playlist import plus Canvas, using the user's own open.spotify.com session.
-4. **Integration 3, Discord:** "Listening to BitChord" rich presence.
+3. **Integration 2, Discord:** "Listening to BitChord" rich presence.
 
 All credentials stay inside the extension. The web page never receives cookies or tokens; it only gets results.
 
@@ -149,7 +154,7 @@ Use Manifest V3 and build with WXT (or a Vite-based MV3 setup) to get Chrome and
 - Hide both behind one `bridge` module in `web/shared`.
 - The bridge contract is typed request/response pairs with a version number:
   - `ping`, which returns the version and capabilities. Use it for extension detection.
-  - `yt.fetch`, `yt.authState`, `addon.fetch`, `lyrics.fetch`, `spotify.*`, `discord.*`.
+  - `yt.fetch`, `yt.authState`, `addon.fetch`, `lyrics.fetch`, `discord.*`.
   - Plus a streaming port for long-lived pushes (auth state changes, Discord connection status).
 
 **Header and CORS rules** via `declarativeNetRequest` dynamic rules, scoped to requests initiated by the site's origin (`initiatorDomains`):
@@ -159,14 +164,14 @@ Use Manifest V3 and build with WXT (or a Vite-based MV3 setup) to get Chrome and
 - Signed-in YouTube calls go through `yt.fetch` in the background worker instead, because they need cookies and the SAPISIDHASH header (section 5.3).
 
 **Permissions:**
-- Required: `music.youtube.com`, `www.youtube.com`, `*.googlevideo.com`, `*.youtube.com` (cookies), `open.spotify.com`, `api-partner.spotify.com`, `clienttoken.spotify.com`, `accounts.spotify.com`.
+- Required: `music.youtube.com`, `www.youtube.com`, `*.googlevideo.com`, `*.youtube.com` (cookies).
 - Requested **at use time** through `optional_host_permissions`:
   - Each addon's origin, requested when the user adds that addon.
   - Each lyric provider host that doesn't allow cross-site requests, requested once in lyric settings.
   - Discord hosts, requested when the user turns Discord on.
 - Request no broad `<all_urls>` permission at install.
 
-**Popup:** the three integrations with their connected/disconnected state, account names and avatars, a sign-out button for each, the extension version, and a link to the site.
+**Popup:** the two integrations with their connected/disconnected state, account names and avatars, a sign-out button for each, the extension version, and a link to the site.
 
 ### 4.3 Store-review risk (decided: build it anyway; keep the risk contained)
 
@@ -261,23 +266,11 @@ Port the request and response shapes, caching (shared calls with manifest and st
 
 ---
 
-## 7. The other two extension integrations
+## 7. The other extension integration
 
-### 7.1 Spotify (Integration 2)
+No Spotify client is implemented here: the Android fork uses official OAuth/PKCE with Spotify's Web API and App Remote, and this web tree keeps only historical design context.
 
-- Reference implementation:
-  - `app/src/main/java/com/music/bitchord/auth/SpotifyLoginScreen.kt`: captures the `sp_dc` cookie.
-  - `app/src/main/java/com/music/bitchord/data/canvas/{SpotifyToken.kt,SpotifyCanvas.kt}`: token from `sp_dc` (TOTP-based, via `open.spotify.com`/`accounts.spotify.com`) and a client token from `clienttoken.spotify.com/v1/clienttoken`.
-  - `shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/canvas/SpotifyCanvasQuery.kt`
-  - `shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/spotify/{SpotifyImporter.kt,SpotifyLibrary.kt}`: `api-partner.spotify.com/pathfinder` queries.
-  - Desktop: `desktopApp/.../DesktopSpotifyCanvas.kt` and `DesktopIntegrationsUi.kt`.
-- The extension reads `sp_dc` from the user's own open.spotify.com session and mints the tokens in the background worker. The page never sees `sp_dc` or the tokens.
-- Features:
-  - Import liked songs and playlists into BitChord, matched to YouTube Music tracks with the importer's matching.
-  - Spotify Canvas (looping video) behind the now-playing artwork, as on the phone. Load it lazily, never autoplay it on metered connections, and respect reduced motion.
-- If the TOTP secret scheme changes upstream, copy the current Kotlin implementation. Don't invent a fix.
-
-### 7.2 Discord, setup
+### 7.1 Discord, setup
 
 - Reference implementation:
   - `app/src/main/java/com/music/bitchord/auth/DiscordLoginScreen.kt`: token from discord.com `localStorage`.
@@ -290,7 +283,7 @@ Port the request and response shapes, caching (shared calls with manifest and st
   - Publish the same activity the phone does: track, artist, artwork via external assets, and timestamps.
   - The page only sends "now playing" updates through the bridge.
 
-### 7.3 Discord, risk and the feature flag
+### 7.2 Discord, risk and the feature flag
 
 - This is user-token automation, which Discord's terms prohibit, exactly as on the phone. The user has accepted that. Make it opt-in, with a one-line warning when it's turned on.
 - Put it behind the build flag `DISCORD_PRESENCE` so the Chrome Web Store build can ship without it.
@@ -427,7 +420,7 @@ Finish each phase, verify it in the browser and commit before starting the next.
    - Port the queue semantics from `shared/src/jvmSharedMain/kotlin/com/music/bitchord/playback/{QueueBuilder.kt,QueueTimeline.kt,QueueWindow.kt,QueueSections.kt}`.
 7. **Addons.** Full protocol, CORS fallback, DASH/FLAC playback, settings UI.
 8. **Lyrics.** Provider chain, TTML conversion, am-lyrics, steered clock, translation.
-9. **Spotify and Discord (Integrations 2 and 3).**
+9. **Discord (Integration 2).**
 10. **Listen Together.**
     - **Done when:** a web member and an Android member in the same party stay within ~50 ms of each other across play, pause, seek, next and a queue edit.
 11. **Replay.** Recording, IndexedDB, phone backup import, summary, stories, poster.

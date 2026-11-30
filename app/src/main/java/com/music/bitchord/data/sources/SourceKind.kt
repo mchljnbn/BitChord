@@ -5,8 +5,8 @@ package com.music.bitchord.data.sources
  *
  * Fixed and small on purpose. **[rank] is the order sources are tried** — see
  * `SourceRegistry.active()`, which sorts on it — so the sources a user added
- * come first, then the legacy built-in module kind, then JioSaavn, then
- * YouTube Music. Adding a source means adding a [MusicSource]
+ * come first, then the legacy built-in module kind, then your other sources,
+ * then Spotify. Adding a source means adding a [MusicSource]
  * implementation and an entry here, which is the point — every protocol the
  * app speaks is one someone can read in this repo, and a source can't teach
  * the app a new way to behave after it ships.
@@ -70,8 +70,8 @@ enum class SourceKind(
      * anything the app fell back to.
      */
     ADDON(
-        label = "Addon",
-        detail = "An addon server you host or were given a link to. Searched and streamed over " +
+        label = "Source",
+        detail = "A source you host or were given a link to. Searched and streamed over " +
             "plain HTTP — no code is downloaded or run.",
         labels = listOf("FLAC", "Lossless", "Hi-Res"),
         needsServer = true,
@@ -118,9 +118,9 @@ enum class SourceKind(
      * which loses an entry whose kind it cannot resolve.
      */
     MODULE(
-        label = "Module source",
-        detail = "A URL to a compatible module index. Modules are JS plugins that " +
-            "can search and stream from services like Tidal, Qobuz, Apple Music and more.",
+        label = "Library source",
+        detail = "A URL to a compatible library index. Modules are JS plugins that " +
+            "can search and stream from your configured sources.",
         labels = listOf("FLAC", "Lossless", "Hi-Res", "Plugins"),
         needsServer = true,
         canServeLossless = true,
@@ -128,8 +128,9 @@ enum class SourceKind(
     ),
 
     JIOSAAVN(
-        label = "JioSaavn",
-        detail = "Optional JioSaavn streams up to 320kbps AAC/MP4. Catalogue matching can select the wrong song.",
+        label = "Other source",
+        detail = "Optional streams from your other sources, up to 320kbps AAC/MP4. " +
+            "Catalogue matching can select the wrong song.",
         labels = listOf("High Quality", "320kbps"),
         needsServer = false,
         canServeLossless = false,
@@ -144,10 +145,9 @@ enum class SourceKind(
      * radio station or a related-tracks queue.
      */
     YOUTUBE(
-        label = "YouTube Music",
-        detail = "The full catalogue, at Opus up to about 171 kbps. Lossy — there is no " +
-            "lossless rendition to ask for.",
-        labels = listOf("Lossy", "Full catalogue", "Radio"),
+        label = "Spotify",
+        detail = "Your Spotify catalogue. Streaming quality follows your Spotify account settings.",
+        labels = listOf("Streaming", "Full catalogue", "Radio"),
         needsServer = false,
         canServeLossless = false,
         rank = 3,

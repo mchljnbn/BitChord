@@ -1,6 +1,6 @@
 import { PrefetchLink } from '@/components/PrefetchLink';
 
-/** A page-sized message, centred: also the Spotify page's sign-in invitation. */
+/** A page-sized message, centred. */
 export const stateStyles = {
   state: 'mx-auto my-20 flex max-w-[420px] flex-col items-center gap-2 px-(--body-gutter) text-center',
   title: 'type-title-2-emphasized',

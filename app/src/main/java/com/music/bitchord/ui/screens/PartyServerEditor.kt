@@ -19,7 +19,7 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
 /**
- * The party server's address, on the card an addon is added with.
+ * The party server's address, on the shared URL-editor card.
  *
  * **Mounted from [MainActivity][com.music.bitchord.MainActivity], not from
  * [ListenTogetherScreen], and it has to stay that way.** The card underneath is
@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
  * Put here, it sampled a layer it was itself inside, so the frosting had nothing
  * to frost and the card came out fully transparent, and its `fillMaxSize` scrim
  * was bounded by a scrolling column instead of the screen, so the actions were
- * laid out somewhere no finger reached. The addon editor is mounted at the root
+ * laid out somewhere no finger reached. The URL editor is mounted at the root
  * for exactly these reasons; this is the same card and wants the same place.
  *
  * Self-contained on purpose: everything it edits lives in [ListenTogether], so

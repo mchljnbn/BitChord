@@ -164,7 +164,7 @@ val SHELF_CARD_WIDTH = 150.dp
 
 /**
  * A track's thumbnail box at [height]: square for a song, 16:9 at the same
- * height for a music video — its picture's own shape, as YouTube Music lists
+ * height for a music video — its picture's own shape, as the catalogue lists
  * one, rather than a still cropped into a square — unless the listener asked
  * for square, see [VideoThumbnails].
  */
@@ -326,7 +326,7 @@ fun SongRow(
     /**
      * Leads the artist line with the tier the row's source offered — Lossless,
      * Hi-Res Lossless, Dolby Atmos, High quality — for lists where rows from
-     * different catalogues sit side by side: the Addons search.
+     * different catalogues sit side by side: the sources search.
      */
     showSourceQuality: Boolean = false,
     /**
@@ -505,7 +505,7 @@ private fun SongRowContent(
         targetValue = if ((isCurrent && !searchPlayingStyle) || selected) activeTint.copy(alpha = 0.14f) else Color.Transparent,
         label = "song row background",
     )
-    // A Spotify track still being matched to a YouTube Music song, or one that
+    // A Spotify track still being matched to a catalogue entry, or one that
     // has no match: shown, but not something a tap or a menu can act on.
     val matching = song.isMatchPending
     val unavailable = song.isMatchMissing
@@ -899,7 +899,7 @@ fun SignInBanner(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
-                    painter = painterResource(Res.drawable.ic_google_g),
+                    painter = painterResource(Res.drawable.spotify_logo),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

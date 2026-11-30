@@ -71,6 +71,7 @@ import com.music.bitchord.ui.tv.components.rememberDominantCardColor
 import com.music.bitchord.ui.tv.components.tvClick
 import com.music.bitchord.ui.tv.components.tvLift
 import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
+import com.music.bitchord.ui.tv.dialogs.TvAccountProfileId
 import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
 import com.music.bitchord.ui.tv.player.TvNowPlayingScreen
 import com.music.bitchord.ui.tv.screens.TvDetailScreen
@@ -113,54 +114,13 @@ fun TvApp(
     val setupVersionCompleted by TvSettings.tvSetupVersionCompleted.collectAsState()
     var isRunningSetup by remember(setupVersionCompleted) { mutableStateOf(setupVersionCompleted == 0) }
     var isNowPlayingOpen by remember { mutableStateOf(false) }
-    val googleAccounts by viewModel.googleAccounts.collectAsState()
-    val activeAccountId by viewModel.activeAccountId.collectAsState()
-    val activeProfileId by viewModel.activeProfileId.collectAsState()
-
-    val initialProfileLocked = remember {
-        val profId = viewModel.activeProfileId.value
-            ?: viewModel.googleAccounts.value.firstOrNull { it.accountId == viewModel.activeAccountId.value }
-                ?.let { acc ->
-                    if (acc.profiles.isNotEmpty()) {
-                        acc.profiles.firstOrNull { !it.isBrandAccount }?.profileId
-                            ?: acc.profiles.firstOrNull()?.profileId
-                    } else {
-                        "default:${acc.accountId}"
-                    }
-                }
-            ?: viewModel.googleAccounts.value.firstOrNull()?.let { acc ->
-                if (acc.profiles.isNotEmpty()) {
-                    acc.profiles.firstOrNull { !it.isBrandAccount }?.profileId
-                        ?: acc.profiles.firstOrNull()?.profileId
-                } else {
-                    "default:${acc.accountId}"
-                }
-            }
-        profId != null && TvSettings.isProfileLocked(profId)
-    }
+    // Spotify supplies one account here; its PIN is stored against a stable id.
+    val initialProfileLocked = remember { TvSettings.isProfileLocked(TvAccountProfileId) }
 
     var sessionAuthenticated by remember { mutableStateOf(!initialProfileLocked) }
     var showAccountDialog by remember { mutableStateOf(initialProfileLocked) }
 
-    val currentActiveProfileId = remember(googleAccounts, activeAccountId, activeProfileId) {
-        if (activeProfileId != null) {
-            activeProfileId
-        } else {
-            val account = googleAccounts.firstOrNull { it.accountId == activeAccountId }
-                ?: googleAccounts.firstOrNull()
-            if (account != null) {
-                if (account.profiles.isNotEmpty()) {
-                    account.profiles.firstOrNull { !it.isBrandAccount }?.profileId
-                        ?: account.profiles.firstOrNull()?.profileId
-                } else {
-                    "default:${account.accountId}"
-                }
-            } else {
-                null
-            }
-        }
-    }
-    val isCurrentProfileLocked = currentActiveProfileId != null && TvSettings.isProfileLocked(currentActiveProfileId)
+    val isCurrentProfileLocked = TvSettings.isProfileLocked(TvAccountProfileId)
 
     LaunchedEffect(isCurrentProfileLocked) {
         if (isCurrentProfileLocked && !sessionAuthenticated) {
@@ -244,7 +204,6 @@ fun TvApp(
                     sessionAuthenticated = true
                     showAccountDialog = false
                 },
-                allowPhoneSignIn = false,
             )
         }
 
@@ -310,8 +269,7 @@ private fun TvMainShell(
     val returnFocus = remember { mutableListOf<FocusRequester?>() }
 
     val signedIn by viewModel.signedIn.collectAsState()
-    val activeProfileId by viewModel.activeProfileId.collectAsState()
-    LaunchedEffect(signedIn, activeProfileId) {
+    LaunchedEffect(signedIn) {
         if (!signedIn) {
             if (detailStack.isNotEmpty()) {
                 detailStack.clear()
@@ -536,18 +494,10 @@ private fun TvTopBar(
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val googleAccounts by viewModel.googleAccounts.collectAsState()
-    val activeAccountId by viewModel.activeAccountId.collectAsState()
-    val activeProfileId by viewModel.activeProfileId.collectAsState()
     val account by viewModel.account.collectAsState()
     val signedIn by viewModel.signedIn.collectAsState()
 
-    val avatarUrl = remember(googleAccounts, activeAccountId, activeProfileId, account) {
-        googleAccounts.firstOrNull { it.accountId == activeAccountId }
-            ?.profiles?.firstOrNull { it.profileId == activeProfileId }
-            ?.avatar
-            ?: account?.thumbnailUrl
-    }
+    val avatarUrl = remember(account) { account?.thumbnailUrl }
 
     // Pages fill the screen from its top edge so they can scroll under this bar,
     // which puts them outside a plain "below" search from a tab. Point Down at them.

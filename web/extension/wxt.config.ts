@@ -7,7 +7,7 @@ import { matchPatternsFor, SITE_ORIGINS } from './site.config';
 const STORE_BUILD = process.env.BITCHORD_STORE_BUILD === '1';
 
 /**
- * Discord presence is user-token automation (prompt §7.3), so it is a build
+ * Discord presence is user-token automation (prompt §7.2), so it is a build
  * flag: on for the site's own zips, off for a Web Store upload unless
  * DISCORD_PRESENCE=1 says otherwise.
  */
@@ -27,27 +27,20 @@ export default defineConfig({
   }),
   manifest: ({ browser }) => ({
     name: 'BitChord',
-    description: 'Connects the BitChord web player to YouTube Music, Spotify and Discord.',
+    description: 'Connects the BitChord web player to YouTube Music and Discord.',
     homepage_url: SITE_ORIGINS[0],
     // `cookies` reads the YouTube session for signed-in requests (phase 5);
     // the cookies themselves never leave the extension (lib/ytAuth.ts).
     // `scripting` reads the Discord token from a discord.com tab, and only on
     // the user's "Connect Discord" (lib/discord.ts).
     permissions: ['storage', 'declarativeNetRequest', 'cookies', ...(DISCORD_PRESENCE ? ['scripting'] : [])],
-    // YouTube (phases 3 and 5) and Spotify (phase 9; the sp_dc cookie is read
-    // and used here only, lib/spotify.ts). The site's own origins are listed
-    // because header rules need host access to the initiator as well as the
-    // target.
+    // YouTube (phases 3 and 5). The site's own origins are listed because
+    // header rules need host access to the initiator as well as the target.
     host_permissions: [
       'https://music.youtube.com/*',
       'https://www.youtube.com/*',
       'https://*.youtube.com/*',
       'https://*.googlevideo.com/*',
-      'https://open.spotify.com/*',
-      'https://accounts.spotify.com/*',
-      'https://api-partner.spotify.com/*',
-      'https://clienttoken.spotify.com/*',
-      'https://open.spotifycdn.com/*',
       ...matchPatternsFor(SITE_ORIGINS),
     ],
     // Granted at use time, on the extension's own pages: lyric providers the

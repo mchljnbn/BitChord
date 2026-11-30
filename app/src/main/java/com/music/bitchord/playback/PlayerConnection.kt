@@ -30,9 +30,15 @@ import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.QueueTier
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.youTubeThumbnailFallback
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SourceResolver
@@ -45,6 +51,15 @@ import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+
+/** Any id in the Spotify namespace is a catalogue key, never a YouTube video id. */
+private fun isSpotifyCatalogueId(id: String): Boolean =
+    id.startsWith(SPOTIFY_TRACK_PREFIX) ||
+        id.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+        id.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+        id.startsWith(SPOTIFY_PAGE_PREFIX) ||
+        id.startsWith(SPOTIFY_PENDING_PREFIX) ||
+        id.startsWith(SPOTIFY_MISSING_PREFIX)
 
 private val queueSnapshotRefreshRevision = mutableLongStateOf(0L)
 private val queueTierOverrides = mutableStateMapOf<Pair<String, String>, QueueTier>()
@@ -802,10 +817,20 @@ fun Song.toMediaItem(): MediaItem {
     // [MediaItem.toSong], so an item waiting in the live queue can carry a URI
     // that has become stale since it was created. Checking only the lookup
     // leaves that path unguarded.
-    val offlineUri = localUri?.takeUnless(Downloads::isMissingLocalFile)
-        ?: Downloads.verifiedSavedUri(videoId)
+    // A Spotify id is a catalogue key, never a file key. Skip the download
+    // lookup entirely so it cannot produce a local uri for a remote track.
+    val offlineUri = if (isSpotifyCatalogueId(videoId)) {
+        null
+    } else {
+        localUri?.takeUnless(Downloads::isMissingLocalFile)
+            ?: Downloads.verifiedSavedUri(videoId)
+    }
     val uriString = offlineUri ?: when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
+        // A Spotify row is a catalogue id, not a video. The Spotify player owns
+        // this uri; handing it the YouTube watch scheme would send the id to the
+        // stream resolver, which cannot answer it and never reaches Spotify.
+        isSpotifyCatalogueId(videoId) -> videoId
         // Title, artist and runtime ride along in the URI because they are what
         // a cross-source match is made on, and the resolver runs on ExoPlayer's
         // loader thread with nothing but a DataSpec in hand — see
@@ -923,9 +948,14 @@ fun Song.toMediaItem(): MediaItem {
  * that entry as though it were a YouTube WebM corrupts the stream.
  */
 fun Song.toDirectYouTubeMediaItem(): MediaItem =
-    toMediaItem().buildUpon()
-        .setUri(directYouTubeUri())
-        .build()
+    if (isSpotifyCatalogueId(videoId)) {
+        // There is no YouTube original to revert to; keep the Spotify uri.
+        toMediaItem()
+    } else {
+        toMediaItem().buildUpon()
+            .setUri(directYouTubeUri())
+            .build()
+    }
 
 private fun Song.directYouTubeUri(): String =
     "bitchord://watch?v=$videoId${matchQuery()}&$DIRECT_YOUTUBE_PARAMETER=1&q=original"
@@ -955,12 +985,15 @@ private fun Song.directYouTubeUri(): String =
  *    URI, for the same reason;
  *  - a music video *is* the YouTube upload, so there is nowhere for it to go.
  *    Its catalogue match is a separate control with its own way back — see
- *    `VideoAudioVersionButton`.
+ *    `VideoAudioVersionButton`;
+ *  - a Spotify id names a catalogue entry, not an upload, so reverting it to a
+ *    YouTube original would mix the two catalogues.
  */
 fun Song.hasYouTubeOriginal(): Boolean =
     videoId.isNotBlank() &&
         !videoId.startsWith("content://") &&
         !videoId.startsWith("file://") &&
+        !isSpotifyCatalogueId(videoId) &&
         !isVideo &&
         SourceRegistry.parseTrackKey(videoId) == null
 
@@ -982,12 +1015,17 @@ const val DIRECT_YOUTUBE_PARAMETER = "direct_youtube"
  * source-backed track differently again, so filing lines under it would scatter
  * one song's story across several names.
  */
-fun mediaIdIn(uri: Uri): String? = if (uri.authority == "source") {
-    val configId = uri.getQueryParameter("s")
-    val trackId = uri.getQueryParameter("t")
-    if (configId != null && trackId != null) SourceRegistry.trackKey(configId, trackId) else null
-} else {
-    uri.getQueryParameter("v")
+fun mediaIdIn(uri: Uri): String? = when {
+    uri.authority == "source" -> {
+        val configId = uri.getQueryParameter("s")
+        val trackId = uri.getQueryParameter("t")
+        if (configId != null && trackId != null) SourceRegistry.trackKey(configId, trackId) else null
+    }
+    // Spotify's uri is the row id itself. Keeping it as the log identity means
+    // a stray Spotify item that reaches Media3 is named correctly before the
+    // resolver refuses it, rather than logged as an anonymous stream request.
+    isSpotifyCatalogueId(uri.toString()) -> uri.toString()
+    else -> uri.getQueryParameter("v")
 }
 
 /**

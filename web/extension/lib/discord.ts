@@ -4,7 +4,7 @@ import { installDiscordFetchRule } from './rules';
 declare const __DISCORD_PRESENCE__: boolean;
 
 /**
- * Discord rich presence (prompt §7.2), behind the DISCORD_PRESENCE build flag.
+ * Discord rich presence (prompt §7.1), behind the DISCORD_PRESENCE build flag.
  *
  * This is user-token automation, as on the phone and the desktop: there is no
  * API for a third-party app to set a user's presence, so the gateway is opened

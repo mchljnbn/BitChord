@@ -10,7 +10,7 @@
  * comments here only mark where JavaScript needed something different.
  */
 
-/** One row from a catalogue: a YouTube Music search result, a Spotify track, an addon's answer. */
+/** One row from a catalogue: a YouTube Music search result or an addon's answer. */
 export interface MatchCandidate {
   title: string;
   /** Credited artists, as one string ("A, B & C"). */

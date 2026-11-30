@@ -144,6 +144,8 @@ android {
         configureEach { if (name == "dev") manifest.srcFile("src/dev/AndroidManifest.xml") }
     }
 
+    ndkVersion = "28.2.13676358"
+
     externalNativeBuild {
         cmake {
             path = file("../app/src/main/cpp/CMakeLists.txt")

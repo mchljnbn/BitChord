@@ -6,7 +6,7 @@ import { sizedArtwork } from '@/lib/artwork';
 import { getAudio, usePlayer } from '@/state/player';
 
 /**
- * Tells the extension what's playing, for the Discord card (prompt §7.2).
+ * Tells the extension what's playing, for the Discord card (prompt §7.1).
  * The same moments PlaybackService pushes on:
  * - a track change, or playback resuming: a new presence;
  * - a seek: new timestamps, since Discord draws the bar from them itself;

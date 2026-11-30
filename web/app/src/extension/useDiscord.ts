@@ -7,7 +7,7 @@ import { queryClient } from '@/lib/queryClient';
 import { extensionQueryKey, useExtension } from './useExtension';
 
 /**
- * Discord rich presence (prompt §7.2–7.3). The extension holds the account
+ * Discord rich presence (prompt §7.1–7.2). The extension holds the account
  * and the gateway; this page only says what's playing. How the card reads is
  * chosen here, with the phone's options (DiscordScreen) and defaults.
  */

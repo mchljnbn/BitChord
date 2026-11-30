@@ -16,7 +16,12 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.data.sources.SourceRegistry
@@ -312,6 +317,15 @@ object Downloads {
 
     private fun enqueueNow(app: Context, song: Song, from: String?) {
         val id = song.videoId
+        // Spotify plays through its own client; it has no stream this app may
+        // save. Refuse before the duplicate check, Wi-Fi rule or any resolver
+        // can mistake the catalogue id for a YouTube/source key.
+        if (song.isUnresolvedSpotify ||
+            id.startsWith(SPOTIFY_TRACK_PREFIX) ||
+            id.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+            id.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+            id.startsWith(SPOTIFY_PAGE_PREFIX)
+        ) return
         // A track already on disk is never re-queued: re-tapping Download is a
         // no-op, not a second file with a second format or a second row.
         if (alreadyDownloaded(_saved.value, id) { DownloadStore.exists(app, it.toUri()) }) return

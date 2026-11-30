@@ -1,6 +1,6 @@
 # BitChord Web
 
-The web player and its companion browser extension. The plan, and the decisions behind it, are in [`docs/web-app-build-prompt.md`](../docs/web-app-build-prompt.md).
+The web player and its companion browser extension, kept as historical design context for this Spotify-only Android fork. The fork uses official OAuth/PKCE with the Web API and App Remote and does not implement a web Spotify client. The plan, and the decisions behind it, are in [`docs/web-app-build-prompt.md`](../docs/web-app-build-prompt.md).
 
 | Package | What it is |
 |---|---|

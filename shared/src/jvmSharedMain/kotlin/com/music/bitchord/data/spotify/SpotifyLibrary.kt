@@ -5,21 +5,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.add
-import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
-import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.serialization.json.longOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /** A Spotify playlist's page id in the detail stack: this plus the playlist id (or [SpotifyLibrary.LIKED_ID]). */
 const val SPOTIFY_PAGE_PREFIX = "spotify:playlist:"
@@ -40,14 +36,19 @@ data class SpotifyTrack(
     val imageUrl: String?,
 )
 
+/**
+ * The Spotify catalogue BitChord's UI already knows how to display.
+ *
+ * This is now a thin official Web API client: only `https://api.spotify.com/v1`.
+ * The old private web-player query path, persisted-query hashes, private
+ * cookie harvesting and web-player headers are gone. The app installs [auth]
+ * from its single encrypted PKCE session at startup, so the library, playlists
+ * and player all use the same account.
+ */
 object SpotifyLibrary {
-    /** The web player's bearer, and its client token when there is one. */
-    class Tokens(val bearer: String, val clientToken: String?)
+    /** Bearer from the app's one Spotify session. */
+    class Tokens(val bearer: String, val clientToken: String? = null)
 
-    /**
-     * Where the tokens come from: the phone mints them in a WebView, the desktop in JavaFX's.
-     * Null tokens mean signed out or expired.
-     */
     fun interface Auth {
         suspend fun tokens(): Tokens?
     }
@@ -56,35 +57,24 @@ object SpotifyLibrary {
     @Volatile
     var auth: Auth? = null
 
-    private const val GQL = "https://api-partner.spotify.com/pathfinder/v2/query"
-    private const val LIBRARY = "973e511ca44261fda7eebac8b653155e7caee3675abb4fb110cc1b8c78b091c3"
-    private const val PLAYLIST = "346811f856fb0b7e4f6c59f8ebea78dd081c6e2fb01b77c954b26259d5fc6763"
-    /** The pseudo-playlist id for the Liked Songs collection, which has no playlist uri. */
+    /** A refresh hook installed by the app, used once when the Web API answers 401. */
+    @Volatile
+    var refresh: (suspend () -> Unit)? = null
+
     const val LIKED_ID = "liked"
-    /** Spotify's own Liked Songs artwork, the purple heart; the collection has no cover of its own. */
+
+    private const val API = "https://api.spotify.com/v1"
     private const val LIKED_COVER = "https://misc.scdn.co/liked-songs/liked-songs-640.png"
-    private const val LIKED = "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240"
-    /** The phone's canvas client sent this one; kept so its requests look unchanged. */
-    private const val USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/122.0.0.0 Safari/537.36"
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
-    private val mediaType = "application/json; charset=utf-8".toMediaType()
+    private const val MAX_PAGES = 200
+
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     /** Every playlist in the library, however many pages it takes. */
     suspend fun playlists(): List<SpotifyPlaylist> = withContext(Dispatchers.IO) {
-        val headers = authHeaders()
-        val collected = mutableListOf<SpotifyPlaylist>()
-        var offset = 0
-        while (true) {
-            val (items, total, raw) = playlistPage(headers, offset)
-            collected += items
-            offset += raw
-            if (raw == 0 || offset >= total) break
-        }
-        // Liked Songs is not a playlist to Spotify's library query, so it is
-        // always offered first rather than depending on it turning up there.
-        listOf(SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER)) + collected
+        val collected = paged("me/playlists", 50, {}, ::parseWebPlaylistsPage)
+        // Spotify's playlists endpoint excludes Liked Songs; keep the familiar
+        // first row without pretending it is an ordinary playlist.
+        listOf(SpotifyPlaylist(LIKED_ID, "Liked Songs", null, LIKED_COVER)) + collected
     }
 
     /**
@@ -96,230 +86,156 @@ object SpotifyLibrary {
         playlistId: String,
         onPage: (List<SpotifyTrack>) -> Unit = {},
     ): List<SpotifyTrack> = withContext(Dispatchers.IO) {
-        val headers = authHeaders()
-        val collected = mutableListOf<SpotifyTrack>()
-        var offset = 0
-        while (true) {
-            val (items, total, raw) = if (playlistId == LIKED_ID) {
-                likedPage(headers, offset)
-            } else {
-                trackPage(headers, playlistId, offset)
-            }
-            collected += items
-            offset += raw
-            onPage(collected.toList())
-            if (raw == 0 || offset >= total) break
+        val path = if (playlistId == LIKED_ID) "me/tracks" else "playlists/$playlistId/items"
+        val limit = if (playlistId == LIKED_ID) 50 else 100
+        val parser: (JsonObject) -> List<SpotifyTrack> = { page ->
+            if (playlistId == LIKED_ID) parseWebSavedTracksPage(page) else parseWebPlaylistTracksPage(page)
         }
+        val collected = paged(path, limit, onPage, parser)
         collected
     }
 
-    private fun playlistPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyPlaylist>, Int, Int> {
-        val variables = buildJsonObject {
-            putJsonArray("filters") { add("Playlists") }
-            put("order", null as String?)
-            put("textFilter", "")
-            putJsonArray("features") {
-                add("LIKED_SONGS")
-                add("YOUR_EPISODES_V2")
-                add("PRERELEASES")
-                add("EVENTS")
-            }
-            put("limit", 50)
-            put("offset", offset)
-            put("flatten", true)
-            putJsonArray("expandedFolders") {}
-            put("folderUri", null as String?)
-            put("includeFoldersWhenFlattening", false)
-        }
-        return parsePlaylistPage(gql("libraryV3", LIBRARY, variables, headers))
-    }
-
-    private fun trackPage(
-        headers: Map<String, String>,
-        playlistId: String,
-        offset: Int,
-    ): Triple<List<SpotifyTrack>, Int, Int> {
-        val variables = buildJsonObject {
-            put("uri", "spotify:playlist:$playlistId")
-            put("offset", offset)
-            put("limit", 100)
-            put("enableWatchFeedEntrypoint", false)
-        }
-        return parseTrackPage(gql("fetchPlaylist", PLAYLIST, variables, headers))
-    }
-
     /**
-     * The playlist's cover at its largest. The library list only carries a
-     * thumbnail, which looks soft once it fills a playlist page's header, so
-     * the page asks for the real image after it opens.
+     * The playlist's cover at the largest official image size. The library
+     * list carries a thumbnail; the detail header asks for the full artwork.
      */
     suspend fun cover(playlistId: String): String? = withContext(Dispatchers.IO) {
         if (playlistId == LIKED_ID) return@withContext LIKED_COVER
-        val variables = buildJsonObject {
-            put("uri", "spotify:playlist:$playlistId")
-            put("offset", 0)
-            put("limit", 1)
-            put("enableWatchFeedEntrypoint", false)
+        val root = get("playlists/$playlistId") {
+            addQueryParameter(
+                "fields",
+                "id,name,images,owner.display_name,snapshot_id,tracks.total",
+            )
         }
-        val root = gql("fetchPlaylist", PLAYLIST, variables, authHeaders())
-        largestSource(root.obj("data")?.obj("playlistV2")?.obj("images"))
+        root.arr("images").orEmpty().largestImage()
     }
 
-    private fun likedPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyTrack>, Int, Int> {
-        val variables = buildJsonObject {
-            put("offset", offset)
-            put("limit", 100)
+    private suspend fun <T> paged(
+        path: String,
+        limit: Int,
+        onPage: (List<T>) -> Unit,
+        parse: (JsonObject) -> List<T>,
+    ): List<T> {
+        val collected = mutableListOf<T>()
+        var offset = 0
+        repeat(MAX_PAGES) {
+            val page = get(path) {
+                addQueryParameter("limit", limit.toString())
+                addQueryParameter("offset", offset.toString())
+            }
+            val items = parse(page)
+            collected += items
+            onPage(collected.toList())
+            val total = page.int("total") ?: (offset + items.size)
+            offset += items.size
+            if (items.isEmpty() || offset >= total) return collected
         }
-        return parseLikedPage(gql("fetchLibraryTracks", LIKED, variables, headers))
+        return collected
     }
 
-    private suspend fun authHeaders(): Map<String, String> {
-        val tokens = auth?.tokens()
-            ?: throw IllegalStateException("Spotify sign-in expired")
-        return buildMap {
-            put("Authorization", "Bearer ${tokens.bearer}")
-            put("Accept", "application/json")
-            put("app-platform", "WebPlayer")
-            put("Origin", "https://open.spotify.com")
-            put("Referer", "https://open.spotify.com/")
-            put("User-Agent", USER_AGENT)
-            tokens.clientToken?.let { put("Client-Token", it) }
-        }
-    }
-
-    private fun gql(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>): JsonObject {
-        val body = buildJsonObject {
-            put("variables", variables)
-            put("operationName", operation)
-            putJsonObject("extensions") {
-                putJsonObject("persistedQuery") {
-                    put("version", 1)
-                    put("sha256Hash", hash)
+    private suspend fun get(
+        path: String,
+        query: okhttp3.HttpUrl.Builder.() -> Unit = {},
+    ): JsonObject {
+        for (attempt in 0..1) {
+            val token = auth?.tokens()?.bearer
+                ?: throw IllegalStateException("Spotify sign-in required")
+            val url = "$API/$path".toHttpUrl().newBuilder().apply(query).build()
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            var retry = false
+            var result: JsonObject? = null
+            Http.transportClient.newCall(request).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                if (response.code == 401 && attempt == 0) {
+                    retry = true
+                } else if (!response.isSuccessful) {
+                    val message = runCatching {
+                        json.parseToJsonElement(payload).jsonObject.obj("error")?.str("message")
+                    }.getOrNull()
+                    throw IllegalStateException(
+                        "Spotify request failed (${response.code})${message?.let { ": $it" }.orEmpty()}",
+                    )
+                } else {
+                    result = json.parseToJsonElement(payload).jsonObject
                 }
             }
-        }
-        val request = Request.Builder()
-            .url(GQL)
-            .post(body.toString().toRequestBody(mediaType))
-            .apply { headers.forEach { (name, value) -> header(name, value) } }
-            .build()
-        val text = Http.client.newCall(request).execute().use { response ->
-            val payload = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw IllegalStateException("Spotify $operation failed (${response.code})")
+            if (retry) {
+                refresh?.invoke()
+                continue
             }
-            payload
+            result?.let { return it }
         }
-        val root = json.parseToJsonElement(text).jsonObject
-        val error = root.arr("errors")?.firstOrNull()?.jsonObject?.str("message")
-        if (!error.isNullOrBlank()) throw IllegalStateException(error)
-        return root
+        throw IllegalStateException("Spotify sign-in expired")
     }
 }
 
-/** The playlists kept, the library's total, and how many entries the page held before filtering. */
-internal fun parsePlaylistPage(root: JsonObject): Triple<List<SpotifyPlaylist>, Int, Int> {
-    val library = root.obj("data")?.obj("me")?.obj("libraryV3")
-        ?: throw IllegalStateException("Spotify library response was empty")
-    val rawItems = library.arr("items").orEmpty()
-    val items = rawItems.mapNotNull { element ->
-        val wrapper = element.jsonObject.obj("item") ?: return@mapNotNull null
-        val typeName = wrapper.str("__typename").orEmpty()
-        if (!typeName.contains("Playlist", ignoreCase = true)) return@mapNotNull null
-        val data = wrapper.obj("data") ?: return@mapNotNull null
-        if (data.str("__typename") != "Playlist") return@mapNotNull null
-        val uri = wrapper.str("_uri") ?: return@mapNotNull null
-        val name = data.str("name").orEmpty()
-        if (name.isBlank()) return@mapNotNull null
+
+/** Parses `GET /v1/me/playlists` into the rows the library screen draws. */
+internal fun parseWebPlaylistsPage(root: JsonObject): List<SpotifyPlaylist> =
+    root.arr("items").orEmpty().mapNotNull { element ->
+        val obj = element.jsonObject
+        val id = obj.str("id") ?: return@mapNotNull null
+        val name = obj.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         SpotifyPlaylist(
-            id = uri.substringAfterLast(":"),
+            id = id,
             name = name,
-            owner = data.obj("ownerV2")?.obj("data")?.str("name"),
-            imageUrl = coverUrl(data.obj("images")),
+            owner = obj.obj("owner")?.str("display_name"),
+            imageUrl = obj.arr("images").orEmpty().firstImage(),
         )
     }
-    return Triple(items, library.int("totalCount") ?: rawItems.size, rawItems.size)
-}
 
-/** The tracks kept, the playlist's total, and how many entries the page held before filtering. */
-internal fun parseTrackPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, Int> {
-    val content = root.obj("data")?.obj("playlistV2")?.obj("content")
-        ?: throw IllegalStateException("Spotify playlist response was empty")
-    val rawItems = content.arr("items").orEmpty()
-    val items = rawItems.mapNotNull { element ->
-        val data = element.jsonObject.obj("itemV2")?.obj("data") ?: return@mapNotNull null
-        val title = data.str("name").orEmpty()
-        if (title.isBlank()) return@mapNotNull null
-        val uri = data.str("uri") ?: data.str("_uri") ?: return@mapNotNull null
-        val artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
-            artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
-        }.joinToString(", ")
-        val album = data.obj("albumOfTrack")
-        SpotifyTrack(
-            id = uri.substringAfterLast(":"),
-            title = title,
-            artist = artist,
-            album = album?.str("name"),
-            durationMs = data.obj("duration")?.int("totalMilliseconds") ?: 0,
-            imageUrl = album?.obj("coverArt")?.arr("sources")?.lastUrl(),
-        )
+/** Parses `GET /v1/playlists/{id}/items`; every item wraps its track. */
+internal fun parseWebPlaylistTracksPage(root: JsonObject): List<SpotifyTrack> =
+    root.arr("items").orEmpty().mapNotNull { element ->
+        val track = element.jsonObject.obj("track") ?: return@mapNotNull null
+        parseTrack(track)
     }
-    return Triple(items, content.int("totalCount") ?: rawItems.size, rawItems.size)
+
+/** Parses `GET /v1/me/tracks` — the same wrapper as playlist items. */
+internal fun parseWebSavedTracksPage(root: JsonObject): List<SpotifyTrack> =
+    parseWebPlaylistTracksPage(root)
+
+private fun parseTrack(track: JsonObject): SpotifyTrack? {
+    val id = track.str("id") ?: return null
+    val title = track.str("name")?.takeIf { it.isNotBlank() } ?: return null
+    return SpotifyTrack(
+        id = id,
+        title = title,
+        artist = track.arr("artists").orEmpty().joinToString(", ") { artist ->
+            artist.jsonObject.str("name").orEmpty()
+        }.trim(',', ' '),
+        album = track.obj("album")?.str("name"),
+        durationMs = track.longOrNull2("duration_ms")?.toInt() ?: 0,
+        imageUrl = track.obj("album")?.arr("images").orEmpty().largestImage(),
+    )
 }
 
-/** The Liked Songs page: `me.library.tracks`, each entry wrapping the track under `track`. */
-internal fun parseLikedPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, Int> {
-    val tracks = root.obj("data")?.obj("me")?.obj("library")?.obj("tracks")
-        ?: throw IllegalStateException("Spotify liked songs response was empty")
-    val rawItems = tracks.arr("items").orEmpty()
-    val items = rawItems.mapNotNull { element ->
-        val wrapper = element.jsonObject.obj("track") ?: return@mapNotNull null
-        val data = wrapper.obj("data") ?: return@mapNotNull null
-        val title = data.str("name").orEmpty()
-        if (title.isBlank()) return@mapNotNull null
-        val uri = wrapper.str("_uri") ?: data.str("uri") ?: return@mapNotNull null
-        val album = data.obj("albumOfTrack")
-        SpotifyTrack(
-            id = uri.substringAfterLast(":"),
-            title = title,
-            artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
-                artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
-            }.joinToString(", "),
-            album = album?.str("name"),
-            durationMs = (data.obj("trackDuration") ?: data.obj("duration"))?.int("totalMilliseconds") ?: 0,
-            imageUrl = album?.obj("coverArt")?.arr("sources")?.lastUrl(),
-        )
-    }
-    return Triple(items, tracks.int("totalCount") ?: rawItems.size, rawItems.size)
-}
+private fun List<JsonElement>.firstImage(): String? = firstOrNull()?.jsonObject?.str("url")
 
-/**
- * The widest source of an image's first entry. Spotify lists a playlist's
- * sizes in no fixed order — a 60px thumbnail can come last — so the list is
- * read by width rather than by position.
- */
-private fun largestSource(images: JsonObject?): String? =
-    images?.arr("items")?.firstOrNull()?.jsonObject?.arr("sources")
-        ?.mapNotNull { source ->
-            val url = source.jsonObject.str("url") ?: return@mapNotNull null
-            url to (source.jsonObject.int("width") ?: 0)
-        }
-        ?.maxByOrNull { it.second }
-        ?.first
-
-private fun coverUrl(images: JsonObject?): String? = largestSource(images)
-
-private fun JsonArray.lastUrl(): String? =
-    mapNotNull { it.jsonObject.str("url") }.lastOrNull()
-
-private fun JsonObject.obj(key: String): JsonObject? =
-    this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonObject }.getOrNull() }
-
-private fun JsonObject.arr(key: String): JsonArray? =
-    this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonArray }.getOrNull() }
+private fun List<JsonElement>.largestImage(): String? =
+    mapNotNull { element ->
+        val url = element.jsonObject.str("url") ?: return@mapNotNull null
+        val area = (element.jsonObject.int("width") ?: 0) *
+            (element.jsonObject.int("height") ?: 0)
+        url to area
+    }.maxByOrNull { it.second }?.first
 
 private fun JsonObject.str(key: String): String? =
     this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull
 
 private fun JsonObject.int(key: String): Int? =
     this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
+
+private fun JsonObject.longOrNull2(key: String): Long? =
+    this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
+
+private fun JsonObject.obj(key: String): JsonObject? =
+    this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonObject }.getOrNull() }
+
+private fun JsonObject.arr(key: String): JsonArray? =
+    this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonArray }.getOrNull() }

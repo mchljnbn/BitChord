@@ -36,6 +36,31 @@ val lastfmSecret: String = (
     ).trim()
 
 /*
+ * Spotify's own Developer Dashboard Client ID, supplied by whoever builds the
+ * fork. It is a public identifier (OAuth public clients cannot keep a secret),
+ * but it is deployment-specific and must not be baked into source: a different
+ * developer has to register their own app and their own redirect URI. Empty is
+ * a valid build-time state — the Spotify login screen then explains that
+ * setup is required instead of launching an OAuth flow that would fail.
+ *
+ * The redirect URI must be allowlisted verbatim in the Spotify dashboard.
+ * A custom scheme works on Android; an HTTPS App Link is recommended by
+ * Spotify but requires owning the domain. `com.music.bitchord.spotify` is the
+ * app's own namespace, so two unrelated builds cannot intercept one another's
+ * login callback.
+ */
+val spotifyClientId: String = (
+    localProps.getProperty("SPOTIFY_CLIENT_ID")
+        ?: System.getenv("SPOTIFY_CLIENT_ID")
+        ?: ""
+    ).trim()
+val spotifyRedirectUri: String = (
+    localProps.getProperty("SPOTIFY_REDIRECT_URI")
+        ?: System.getenv("SPOTIFY_REDIRECT_URI")
+        ?: "com.music.bitchord.spotify://callback"
+    ).trim()
+
+/*
  * Where Listen Together's party server lives. Not a credential — it is a public
  * URL, and every device in a party has to be pointed at the same one — but it is
  * deployment-specific rather than a property of the source, which is what puts
@@ -97,6 +122,16 @@ android {
         buildConfigField("String", "LASTFM_SECRET", "\"${lastfmSecret.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField(
             "String",
+            "SPOTIFY_CLIENT_ID",
+            "\"${spotifyClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
+            "SPOTIFY_REDIRECT_URI",
+            "\"${spotifyRedirectUri.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
             "LISTEN_TOGETHER_SERVER",
             "\"${listenTogetherServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
@@ -125,6 +160,8 @@ android {
     sourceSets {
         getByName("main") { java.srcDir("../wearos/protocol") }
     }
+
+    ndkVersion = "28.2.13676358"
 
     externalNativeBuild {
         cmake {
@@ -422,6 +459,16 @@ dependencies {
     implementation("com.google.protobuf:protobuf-javalite:4.35.0")
     implementation("org.mozilla:rhino:1.8.1")
     implementation("org.mozilla:rhino-engine:1.8.1")
+
+    // ---- Spotify: official Web API + App Remote ----
+    // The Web API is plain HTTPS over the shared OkHttp client; App Remote is
+    // the only official way for an Android app to make the installed Spotify
+    // app play audio. No client secret and no private Spotify protocol is used.
+    // Spotify ships App Remote as a signed AAR on its GitHub release, not on
+    // Maven Central. Keep the official 0.8.0 artifact in-tree so CI builds are
+    // reproducible and never depend on an undocumented mirror.
+    implementation(files("libs/spotify-app-remote-release-0.8.0.aar"))
+    implementation("com.google.code.gson:gson:2.11.0")
 
     // ---- Auth/session storage ----
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

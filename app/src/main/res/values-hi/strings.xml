@@ -34,7 +34,6 @@
     <string name="on_device">डिवाइस पर</string>
     <string name="playlists">प्लेलिस्ट</string>
     <string name="new_playlist">नई प्लेलिस्ट</string>
-    <string name="saved_to_youtube_music">YouTube Music में सेव की गई</string>
     <string name="sign_in">साइन इन करें</string>
     <string name="sign_out">साइन आउट करें</string>
     <string name="signed_in">साइन इन है</string>
@@ -65,7 +64,6 @@
     <string name="artists">कलाकार</string>
     <string name="albums">एल्बम</string>
     <string name="no_album_metadata">इनमें से कोई भी ट्रैक यह नहीं बताता कि वह किस एल्बम का है।</string>
-    <string name="search_empty">YouTube Music पर लाखों गाने खोजें।</string>
     <string name="recent_searches">हाल की खोजें</string>
     <string name="clear">साफ़ करें</string>
     <string name="search_hint">कलाकार, गाने, लिरिक्स और बहुत कुछ</string>
@@ -82,16 +80,12 @@
     <string name="source">स्रोत</string>
     <string name="lossless_audio">लॉसलेस ऑडियो</string>
     <string name="prefer_lossless">लॉसलेस को प्राथमिकता दें</string>
-    <string name="lossless_source_subtitle">सीधे स्रोत से FLAC और ALAC</string>
     <string name="overridden">बदल दिया गया</string>
-    <string name="add_module_source">मॉड्यूल स्रोत जोड़ें</string>
     <string name="remove_source">यह स्रोत हटाएं</string>
     <string name="test">जांचें</string>
     <string name="testing">जांच हो रही है…</string>
     <string name="connected">कनेक्टेड</string>
     <string name="account_integrations">खाता और एकीकरण</string>
-    <string name="youtube_premium_audio">YouTube Premium ऑडियो</string>
-    <string name="youtube_premium_audio_subtitle">मेरे पास Premium है: सामान्य 160 kbps के बजाय उच्च गुणवत्ता वाला ~256 kbps Opus स्ट्रीम करें</string>
     <string name="account_scrobbling">खाता और स्क्रॉबलिंग</string>
     <string name="rich_presence">रिच प्रेज़ेंस</string>
     <string name="scrobbling">स्क्रॉबलिंग</string>
@@ -119,13 +113,10 @@
     <string name="open_releases_page">रिलीज़ पेज खोलें</string>
     <string name="whats_new">नया क्या है</string>
     <string name="log_copied">लॉग कॉपी किया गया · %1$d लाइनें</string>
-    <string name="sign_in_youtube_music">YouTube Music में साइन इन करें</string>
     <string name="sign_in_discord">Discord में साइन इन करें</string>
     <string name="personalized_recommendations">अपने लिए पर्सनलाइज़्ड सुझाव पाएं</string>
     <string name="play_next">आगे चलाएं</string>
     <string name="queue">कतार</string>
-    <string name="source_setup_required">सेटअप पूरा करने के लिए टैप करें</string>
-    <string name="source_unreachable">अभी पहुंचा नहीं जा सकता · %1$s</string>
     <string name="checking">जांच हो रही है…</string>
     <string name="failed">विफल</string>
     <string name="widget_square_label">अभी चल रहा है 2×2</string>
@@ -296,7 +287,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord खाता</string>
     <string name="discord_button_variables">{song_name}, {artist_name} और {album_name} की जगह मौजूदा ट्रैक की जानकारी आ जाती है।</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} और {album_name} की जगह ट्रैक की जानकारी आ जाती है। पहला बटन गाने को YouTube Music पर खोलता है और दूसरा इस प्रोजेक्ट को खोलता है।</string>
+    <string name="discord_buttons_footer">The first button opens the current track in Spotify.</string>
     <string name="discord_presence_footer">ट्रैक, पोज़िशन या प्लेबैक स्थिति बदलने पर कार्ड अपडेट होता है। प्लेबैक रुकने पर यह साफ़ हो जाता है।</string>
     <string name="discord_show_audio_quality">ऑडियो क्वालिटी दिखाएँ</string>
     <string name="discord_show_audio_quality_subtitle">स्टेटस कार्ड पर Hi-Res, लॉसलेस और Dolby जानकारी</string>
@@ -330,7 +321,7 @@
     <string name="wifi_only_download_refusal">डाउनलोड केवल Wi-Fi तक सीमित हैं। मोबाइल डेटा इस्तेमाल करने के लिए सेटिंग्स में इसे बंद करें।</string>
     <string name="pinned_playlist_limit">केवल %1$d प्लेलिस्ट पिन की जा सकती हैं</string>
     <string name="downloaded_playlist">डाउनलोड की गई प्लेलिस्ट</string>
-    <string name="library_sign_in_description">अपने पसंदीदा गाने, प्लेलिस्ट और YouTube Music इतिहास देखने के लिए अपने Google खाते में साइन इन करें।</string>
+    <string name="library_sign_in_description">Sign in with Spotify to see your library here.</string>
     <string name="downloads_progress">डाउनलोड · %1$d%%</string>
     <string name="downloads_finished">डाउनलोड · पूरे हुए</string>
     <string name="downloading_progress">डाउनलोड हो रहा है · %1$d%%</string>
@@ -338,7 +329,6 @@
     <string name="saved_to_bitchord_folder">Music/BitChord में सेव किया गया</string>
     <string name="nothing_downloading">कुछ भी डाउनलोड नहीं हो रहा</string>
     <string name="nothing_to_explore">अभी एक्सप्लोर करने के लिए कुछ नहीं है</string>
-    <string name="no_youtube_music_results">YouTube Music से कोई नतीजे नहीं मिले</string>
     <string name="library_empty">आपकी लाइब्रेरी में अभी कुछ नहीं है</string>
     <string name="history_sign_in_required">आपने क्या सुना है, यह देखने के लिए साइन इन करें</string>
     <string name="history_empty">अभी तक कुछ नहीं चलाया गया</string>
@@ -346,7 +336,7 @@
     <string name="downloaded_playlist_empty">इस प्लेलिस्ट का कुछ भी इस डिवाइस पर मौजूद नहीं है</string>
     <string name="no_local_audio_found">इस डिवाइस पर कोई ऑडियो फ़ाइल नहीं मिली</string>
     <string name="no_internet_connection">इंटरनेट कनेक्शन नहीं है</string>
-    <string name="youtube_request_rejected">YouTube Music ने अनुरोध अस्वीकार कर दिया। फिर से साइन इन करने की कोशिश करें।</string>
+    <string name="youtube_request_rejected">Spotify request was rejected. Sign in again.</string>
     <string name="something_went_wrong">कुछ गड़बड़ हो गई</string>
     <string name="unknown_artist">अज्ञात कलाकार</string>
     <plurals name="downloads_failed_count">
@@ -395,7 +385,7 @@
         <item quantity="one">लॉग कॉपी किया गया · %1$d लाइन</item>
         <item quantity="other">लॉग कॉपी किया गया · %1$d लाइनें</item>
     </plurals>
-    <string name="integrate_spotify_canvas">Spotify Canvas सेट अप करें</string>
+    <string name="integrate_spotify_canvas">Animated artwork sources</string>
     <string name="lastfm_login">Last.fm लॉगिन</string>
     <string name="lastfm_login_description">स्क्रॉबलिंग चालू करने के लिए अपने Last.fm खाते से साइन इन करें।</string>
     <string name="lastfm_now_playing_subtitle">आप जो सुन रहे हैं उससे Last.fm अपडेट करें</string>
@@ -442,7 +432,7 @@
     <string name="rich_presence_footer">अपनी Discord प्रोफ़ाइल पर दिखाएं कि आप क्या चला रहे हैं।</string>
     <string name="save_name">नाम सेव करें</string>
     <string name="saved_to_downloads">डाउनलोड्स में सेव किया गया</string>
-    <string name="saved_to_youtube_music_account">आपके YouTube Music खाते में सेव किया गया</string>
+    <string name="saved_to_youtube_music_account">Saved to your Spotify account</string>
     <string name="scrobble_delay">स्क्रॉबल देरी</string>
     <string name="scrobble_delay_subtitle">गाने में कितनी देर बाद उसे स्क्रॉबल करना है</string>
     <string name="scrobble_timing">स्क्रॉबल टाइमिंग</string>
@@ -462,27 +452,20 @@
     <string name="sleep_timer">स्लीप टाइमर</string>
     <string name="sleep_timer_custom">कस्टम</string>
     <string name="start_sleep_timer">टाइमर शुरू करें</string>
-    <string name="sources_no_lossless">कोई भी चालू स्रोत लॉसलेस ऑडियो नहीं दे सकता। बिना ट्रांसकोडिंग के उपलब्ध लॉसलेस फ़ाइलें चलाने के लिए कस्टम मॉड्यूल जोड़ें।</string>
-    <string name="sources_order_footer">अगर किसी स्रोत के पास कोई ट्रैक नहीं है या उस तक पहुंचा नहीं जा सकता, तो BitChord अगला स्रोत आज़माता है। YouTube से ऊपर के स्रोत बेहतर वर्शन मिलने पर उसकी रिकॉर्डिंग बदल सकते हैं।</string>
-    <string name="sources_order_header">स्रोत, इसी क्रम में आज़माए जाते हैं</string>
-    <string name="sources_quality_capped">यह कनेक्शन हाई क्वालिटी से नीचे सेट है, इसलिए स्ट्रीम को उस सीमा में फिट करने के लिए ट्रांसकोड किया जाता है। डाउनलोड पर कोई असर नहीं पड़ता।</string>
     <string name="jiosaavn_mismatch_warning">गाने का गलत वर्शन मिल सकता है। अपने जोखिम पर चालू करें।</string>
     <string name="enable_jiosaavn">JioSaavn चालू करें?</string>
     <string name="enable_anyway">फिर भी चालू करें</string>
-    <string name="sources_subtitle">ऑडियो कहां से आता है और किस क्रम में इस्तेमाल होता है</string>
+    <string name="sources_subtitle">Local music and file sources</string>
     <string name="source_matching">स्रोत मिलान</string>
     <string name="upgrade_length_slack">ट्रैक लंबाई की छूट</string>
     <string name="upgrade_length_slack_subtitle">बदले जाने वाले स्ट्रीम के लिए अवधि का अधिकतम अंतर</string>
     <string name="upgrade_length_slack_footer">ज़्यादा छूट से ज़्यादा स्रोत मिलान स्वीकार होते हैं; कम छूट ज़्यादा सख़्त है। डिफ़ॉल्ट 5 सेकंड है।</string>
     <string name="seconds_short">%1$d से.</string>
-    <string name="spdc_token">sp_dc टोकन</string>
     <string name="spotify_canvas_setup">Spotify सेट अप करें</string>
-    <string name="spotify_canvas_setup_description">Spotify Canvas इस्तेमाल करने के लिए, अपनी Spotify sp_dc कुकी दें।</string>
-    <string name="spotify_canvas_setup_steps">1. ब्राउज़र में open.spotify.com पर साइन इन करें।\n2. Developer Tools खोलें, फिर Application और Cookies पर जाएं।\n3. sp_dc कुकी की वैल्यू कॉपी करें।\n4. इसे नीचे पेस्ट करें।</string>
     <string name="spotify_canvas_auto_hide">प्लेयर कंट्रोल अपने-आप छिपाएँ</string>
-    <string name="spotify_canvas_auto_hide_subtitle">Spotify Canvas चलते समय 5 सेकंड बाद आधा प्लेयर छोटा कर देता है</string>
-    <string name="prioritize_spotify_canvas">Spotify Canvas को प्राथमिकता दें</string>
-    <string name="prioritize_spotify_canvas_subtitle">Apple Music और दूसरे एनिमेटेड कवर प्रदाताओं से पहले Spotify आज़माएँ</string>
+    <string name="spotify_canvas_auto_hide_subtitle">Hide animated artwork when the animation finishes</string>
+    <string name="prioritize_spotify_canvas">Prioritize motion artwork</string>
+    <string name="prioritize_spotify_canvas_subtitle">Prefer animated artwork over static cover art</string>
     <string name="status">स्टेटस</string>
     <string name="status_dialog_message">प्रेज़ेंस चालू रहते हुए आपका खाता क्या दिखाता है।</string>
     <string name="status_dnd">डिस्टर्ब न करें</string>
@@ -520,7 +503,7 @@
     <string name="lyrics_share_description">आपकी चुनी हुई पंक्तियाँ, कवर के साथ एक कार्ड पर।</string>
     <string name="lyrics_share_story">स्टोरी में बदलें</string>
     <string name="lyrics_share_story_revert">कार्ड में बदलें</string>
-    <string name="lyrics_share_canvas">कैनवस</string>
+    <string name="lyrics_share_canvas">Motion artwork</string>
     <string name="lyrics_share_video">वीडियो</string>
     <string name="lyrics_share_image">इमेज</string>
     <string name="lyrics_share_saving">सेव हो रहा है…</string>
@@ -670,8 +653,6 @@
     <string name="swipe_plays_next">किसी गाने को स्वाइप करने पर वह आगे चलता है</string>
     <string name="swipe_adds_to_queue">बंद होने पर, स्वाइप करने से गाना कतार के आखिर में जुड़ जाता है</string>
     <string name="import_backup_warning">इससे इस डिवाइस की सेटिंग्स और सुनने का इतिहास फ़ाइल की सामग्री से बदल जाता है। अगर मौजूदा डेटा रखना चाहते हैं तो पहले उसे एक्सपोर्ट करें।</string>
-    <string name="youtube_music_account">YouTube Music खाता</string>
-    <string name="tap_to_sign_in_google">Google से साइन इन करने के लिए टैप करें</string>
     <string name="export_succeeded">सेटिंग्स और %1$s एक्सपोर्ट किए गए</string>
     <string name="export_failed">एक्सपोर्ट विफल: %1$s</string>
     <string name="import_succeeded">v%2$s से %1$s इंपोर्ट किया गया</string>
@@ -709,7 +690,6 @@
     <string name="listen_together_create">पार्टी बनाएँ</string>
     <string name="listen_together_create_subtitle">दोस्तों के साथ शेयर करने के लिए कोड पाएँ</string>
     <string name="listen_together_create_footer">आपको छह अक्षरों का कोड मिलेगा। जिसके पास यह है वह जुड़ सकता है — आपके साथ मिलाकर %1$d डिवाइस तक।</string>
-    <string name="listen_together_profile">आपकी पार्टी प्रोफ़ाइल</string>
     <string name="listen_together_nickname_hint">इस पार्टी के लिए उपनाम</string>
     <string name="listen_together_party_size">पार्टी का आकार</string>
     <string name="listen_together_party_size_subtitle">2–10 श्रोता चुनें</string>
@@ -801,17 +781,15 @@
         <item quantity="other">%1$d ट्रैक</item>
     </plurals>
 
-    <string name="account_profiles_help">Google खाते में व्यक्तिगत और ब्रांड प्रोफ़ाइल हो सकती हैं। प्रत्येक की अपनी लाइब्रेरी और इतिहास होता है।</string>
 
     <string name="accounts">खाते</string>
 
     <string name="add_account">खाता जोड़ें</string>
 
-    <string name="add_addon">एडऑन जोड़ें</string>
+    <string name="add_addon">Add source</string>
 
-    <string name="add_addon_detail">BitChord को किसी एडऑन सर्वर से कनेक्ट करें</string>
 
-    <string name="addon_url_description">एडऑन का URL पेस्ट करें — रूट या manifest.json।</string>
+    <string name="addon_url_description">Enter a source URL</string>
 
 
     <string name="automix_mode_balanced">संतुलित</string>
@@ -845,13 +823,9 @@
 
     <string name="card_views_format">%1$s बार देखा गया</string>
 
-    <string name="channel_session_unavailable">यहाँ अभी कोई सत्र नहीं है — पहले YouTube Music खोलें</string>
 
-    <string name="channel_switch_instructions">अवतार से बदलें, फिर \'इस चैनल का उपयोग करें\' पर टैप करें</string>
 
-    <string name="choose_a_channel">चैनल चुनें</string>
 
-    <string name="choose_profile">प्रोफ़ाइल चुनें</string>
 
     <string name="convert_to_audio">ऑडियो में बदलें</string>
     <string name="convert_to_video">वीडियो में बदलें</string>
@@ -860,9 +834,7 @@
 
     <string name="current_account">वर्तमान खाता</string>
 
-    <string name="current_profile">वर्तमान प्रोफ़ाइल</string>
 
-    <string name="default_youtube_profile">YouTube Music डिफ़ॉल्ट प्रोफ़ाइल</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -925,9 +897,7 @@
     <string name="loudness_gain_db">%1$s dB</string>
     <string name="loudness_lufs">%1$s LUFS</string>
 
-    <string name="profile_unavailable">इस पृष्ठ पर अभी कोई साइन-इन प्रोफ़ाइल उपलब्ध नहीं है।</string>
 
-    <string name="profiles">प्रोफ़ाइलें</string>
 
     <string name="radio_started">%1$s रेडियो शुरू हुआ</string>
 
@@ -947,7 +917,7 @@
 
     <string name="shelf_chart">चार्ट</string>
 
-    <string name="shelf_charts">चार्ट्स</string>
+    <string name="shelf_charts">Charts</string>
 
     <string name="shelf_commute">सफ़र के दौरान</string>
 
@@ -985,7 +955,7 @@
 
     <string name="shelf_recents">हाल ही के</string>
 
-    <string name="shelf_recommended_music_videos">अनुशंसित संगीत वीडियो</string>
+    <string name="shelf_recommended_music_videos">Recommended videos</string>
 
     <string name="shelf_relax">रिलैक्स</string>
 
@@ -993,7 +963,7 @@
 
     <string name="shelf_sad">उदास</string>
 
-    <string name="shelf_shorts">Shorts</string>
+    <string name="shelf_shorts">Short clips</string>
 
     <string name="shelf_similar_to">%1$s के समान</string>
 
@@ -1003,17 +973,16 @@
 
     <string name="shelf_song_item">गाना</string>
 
-    <string name="shelf_top_music_videos">शीर्ष संगीत वीडियो</string>
+    <string name="shelf_top_music_videos">Top videos</string>
 
     <string name="shelf_top_tunes_right_now">इस समय के ट्रेंडिंग गाने</string>
 
-    <string name="shelf_trending">ट्रेंडिंग</string>
+    <string name="shelf_trending">Trending</string>
 
     <string name="shelf_trending_community_playlists">ट्रेंडिंग कम्युनिटी प्लेलिस्ट</string>
 
     <string name="shelf_workout">वर्कआउट</string>
 
-    <string name="shelf_youtube_charts">YouTube चार्ट्स</string>
 
     <string name="sort_date_added_oldest">जोड़े जाने की तारीख (पुराने पहले)</string>
 
@@ -1028,7 +997,6 @@
 
     <string name="source_already_added">पहले से %1$s के रूप में जोड़ा गया</string>
 
-    <string name="source_skipped_by_quality">%1$s पर उपयोग नहीं किया गया · गुणवत्ता %2$s पर सेट है</string>
 
     <string name="source_unrecognised">BitChord इस लिंक को पहचान नहीं सका</string>
 
@@ -1036,19 +1004,16 @@
 
     <string name="subscribe">सदस्यता लें</string>
 
-    <string name="subscriptions">सदस्यताएं</string>
+    <string name="subscriptions">Followed artists</string>
 
     <string name="switch_account">खाता बदलें</string>
 
-    <string name="switch_profile_hint">अवतार से बदलें, फिर इस प्रोफ़ाइल का उपयोग करें।</string>
 
     <string name="unsubscribe">सदस्यता छोड़ें</string>
 
     <string name="upgrade_quality">गुणवत्ता सुधारें</string>
 
-    <string name="use_this_channel">इस चैनल का उपयोग करें</string>
 
-    <string name="use_this_profile">इस प्रोफ़ाइल का उपयोग करें</string>
 
 
     <string name="lyrics_offset">Lyrics offset</string>
@@ -1063,7 +1028,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Sign in to Spotify on your phone</string>
 
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
@@ -1287,31 +1252,20 @@
 
 
 
-    <string name="source_needs_lossless_output">लॉसलेस आउटपुट चाहिए · लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
-    <string name="source_needs_lossless_bt_codec">लॉसलेस आउटपुट चाहिए · Bluetooth %1$s पर है; लॉसलेस सपोर्ट करने वाला डिवाइस इस्तेमाल करें</string>
-    <string name="source_needs_lossless_bt_unknown">लॉसलेस आउटपुट चाहिए · पता नहीं चल रहा कि कौन-सा Bluetooth कोडेक चल रहा है</string>
-    <string name="source_downloads_on">डाउनलोड की अनुमति है</string>
-    <string name="source_downloads_off">सिर्फ़ स्ट्रीमिंग</string>
-    <string name="lossless_output_permission">Bluetooth कोडेक जाँचें</string>
-    <string name="lossless_output_permission_detail">आस-पास के डिवाइस की अनुमति दें ताकि LDAC या LHDC हेडफ़ोन लॉसलेस ऐड-ऑन खोल सकें</string>
     <string name="cached_songs">कैश किए गए गाने</string>
-    <string name="cached_songs_subtitle">सॉन्ग कैश में YouTube और JioSaavn के गाने</string>
-    <string name="cached_songs_empty">अभी कोई कैश किया गया गाना नहीं है। YouTube या JioSaavn से चलाए गए गाने यहाँ दिखेंगे।</string>
+    <string name="cached_songs_subtitle">Songs cached on this device</string>
+    <string name="cached_songs_empty">No cached songs yet</string>
     <string name="cached_song_partial">आंशिक</string>
     <string name="remove_from_cache">कैश से हटाएँ</string>
     <string name="cached_song_remove">हटाएँ</string>
     <string name="removed_from_cache">गाने के कैश से हटाया गया</string>
     <string name="show_cache_folder">कैश किए गए गानों का फ़ोल्डर दिखाएँ</string>
-    <string name="show_cache_folder_subtitle">लाइब्रेरी में सॉन्ग कैश में रखे YouTube और JioSaavn गानों का फ़ोल्डर जोड़ता है</string>
+    <string name="show_cache_folder_subtitle">Open the folder where cached songs are stored</string>
     <string name="song_cache_unlimited">असीमित</string>
     <string name="song_cache_unlimited_subtitle">कोई सीमा नहीं। कैश ऑडियो स्टोरेज भरने तक बढ़ सकता है।</string>
     <string name="clear_song_cache_title">सॉन्ग कैश साफ़ करें?</string>
     <string name="clear_song_cache_warning">सभी कैश किए गए गाने हटा दिए जाएँगे और कैश किए गए गानों का फ़ोल्डर खाली हो जाएगा। अगली बार चलाने पर वे फिर से स्ट्रीम होंगे।</string>
-    <string name="import_spotify">Spotify से आयात करें</string>
-    <string name="import_spotify_subtitle">प्लेलिस्ट लिंक से</string>
     <string name="local_playlist_subtitle">%1$d गाने · इस डिवाइस पर</string>
-    <string name="lossless_output_permission_denied">नज़दीकी डिवाइस अनुमति बंद है</string>
-    <string name="lossless_output_permission_denied_detail">सेटिंग्स खोलने और नज़दीकी डिवाइस अनुमति देने के लिए टैप करें — इसके बिना आपका ब्लूटूथ कोडेक नहीं पढ़ा जा सकता</string>
     <string name="recent_album">हाल का एल्बम</string>
     <string name="recent_ep">हाल की EP</string>
     <string name="recent_single">हाल का सिंगल</string>
@@ -1320,32 +1274,15 @@
     <string name="spotify_disconnect">डिस्कनेक्ट</string>
     <string name="spotify_empty_playlists">इस खाते में कोई प्लेलिस्ट नहीं</string>
     <string name="spotify_empty_tracks">इस प्लेलिस्ट में कोई गाना नहीं</string>
-    <string name="spotify_import_button">आयात</string>
-    <string name="spotify_import_description">सार्वजनिक प्लेलिस्ट लिंक चिपकाएँ. गाने YouTube Music पर मिलाए जाते हैं.</string>
-    <string name="spotify_import_description_local">सार्वजनिक प्लेलिस्ट लिंक चिपकाएँ. गाने YouTube Music पर मिलाए जाते हैं और इस डिवाइस पर सहेजे जाते हैं.</string>
-    <string name="spotify_import_done">‘%1$s’ आयात हुई</string>
     <string name="spotify_import_empty_playlist">इस प्लेलिस्ट में कोई गाना नहीं</string>
-    <string name="spotify_import_failed">प्लेलिस्ट आयात नहीं हो सकी: %1$s</string>
-    <string name="spotify_import_fetching">Spotify प्लेलिस्ट पढ़ी जा रही है…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">यह Spotify प्लेलिस्ट लिंक नहीं है.</string>
-    <string name="spotify_import_local_fallback">इसे YouTube Music पर नहीं बनाया जा सका, इसलिए ‘%1$s’ इस डिवाइस पर सहेज ली गई.</string>
-    <string name="spotify_import_matching">गाने मिलाए जा रहे हैं %1$d / %2$d</string>
-    <string name="spotify_import_none">वे गाने YouTube Music पर नहीं मिले.</string>
-    <string name="spotify_import_title">Spotify प्लेलिस्ट आयात करें</string>
-    <string name="spotify_import_unmatched">%1$d गाने YouTube Music पर नहीं मिले</string>
     <string name="spotify_library_subtitle">आपकी Spotify प्लेलिस्ट</string>
     <string name="spotify_sign_in">Spotify से साइन इन करें</string>
-    <string name="spotify_use_spdc_token">sp_dc टोकन इस्तेमाल करें</string>
-    <string name="spotify_track_unavailable">वह गाना YouTube Music पर नहीं मिला</string>
     <string name="artist_signatures">कलाकारों के हस्ताक्षर</string>
     <string name="artist_signatures_subtitle">Apple Music में शीर्षक लोगो न होने पर हस्तलिखित हस्ताक्षर दिखाता है</string>
     <string name="artist_signatures_url">हस्ताक्षर API URL</string>
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">कॉन्फ़िगर नहीं है — API URL सेट करने के लिए टैप करें</string>
     <string name="artist_signatures_test_failed">उस URL पर API तक नहीं पहुंचा जा सका</string>
-    <string name="search_source_addons">ऐडऑन</string>
-    <string name="search_addons_none">कोई ऐडऑन चालू नहीं है। सेटिंग → स्रोत में जाकर एक जोड़ें।</string>
     <string name="app_icon">ऐप आइकन</string>
     <string name="app_icon_default">डिफ़ॉल्ट</string>
     <string name="show_queue_history">कतार का इतिहास दिखाएँ</string>
@@ -1364,9 +1301,9 @@
     <string name="onboarding_name_hint">आपका नाम</string>
     <string name="onboarding_name_footer">साथ सुनें इस्तेमाल करने पर दोस्तों को यह दिखता है। इसे बाद में सेटिंग में बदला जा सकता है।</string>
     <string name="onboarding_next">आगे</string>
-    <string name="onboarding_connect_title">अपना YouTube खाता कनेक्ट करें</string>
+    <string name="onboarding_connect_title">Connect your Spotify account</string>
     <string name="onboarding_connect_body">अपनी लाइब्रेरी, प्लेलिस्ट और मिक्स साथ लाएँ, और दोस्तों के साथ साथ सुनें पार्टी शुरू करें।</string>
-    <string name="onboarding_sign_in_google">Google से साइन इन करें</string>
+    <string name="onboarding_sign_in_google">Sign in with Spotify</string>
     <string name="onboarding_skip_sign_in">साइन इन छोड़ें</string>
     <string name="onboarding_back">वापस</string>
     <string name="wear_os_section">Wear OS के लिए BitChord</string>
@@ -1429,12 +1366,12 @@
     <string name="glass_performance">ग्लास के लिए बेहतर परफ़ॉर्मेंस</string>
     <string name="remove_from_history">इतिहास से हटाएँ</string>
     <string name="remove_from_history_failed">इतिहास से नहीं हटाया जा सका</string>
-    <string name="addon_blocked_title">यह गाना नहीं चल सकता</string>
-    <string name="addon_blocked_quality">%1$s पर ऑडियो क्वालिटी %2$s पर सेट है। %3$s के गाने सिर्फ़ लॉसलेस में चलते हैं — इसे चलाने के लिए सेटिंग्स → ऑडियो क्वालिटी में बदलें।</string>
-    <string name="addon_blocked_watch">संगीत आपकी घड़ी से चल रहा है, जो ऑडियो को लॉसलेस से नीचे सीमित करती है। फ़ोन पर संगीत वापस आते ही %1$s के गाने फिर चलेंगे।</string>
-    <string name="download_addon_left_out_title">%1$s के बिना डाउनलोड हो रहा है</string>
-    <string name="download_addon_not_allowed">%1$s डाउनलोड की अनुमति नहीं देता, इसलिए आपके गाने आपके दूसरे सोर्स से सेव हो रहे हैं।</string>
-    <string name="download_addon_needs_lossless_output">%1$s सिर्फ़ तभी संगीत देता है जब वायर्ड, USB या LDAC-क्लास हेडफ़ोन जुड़े हों। जब तक कोई न जुड़े, डाउनलोड इसे छोड़ देते हैं, इसलिए आपके गाने आपके दूसरे सोर्स से सेव हो रहे हैं।</string>
+    <string name="addon_blocked_title">Source blocked</string>
+    <string name="addon_blocked_quality">This quality is blocked for the source</string>
+    <string name="addon_blocked_watch">Watch on the source</string>
+    <string name="download_addon_left_out_title">This source is left out of downloads</string>
+    <string name="download_addon_not_allowed">Downloads are not allowed for this source</string>
+    <string name="download_addon_needs_lossless_output">This source needs a lossless output to be downloaded</string>
     <string name="show_listen_together_button">साथ में सुनें बटन दिखाएँ</string>
     <string name="show_listen_together_button_subtitle">बंद होने पर, प्लेयर लिरिक्स और कतार के बीच सिर्फ़ ऑडियो आउटपुट बटन दिखाता है</string>
     <string name="font">फ़ॉन्ट</string>
@@ -1478,8 +1415,8 @@
     <string name="show_total_duration_subtitle">बचे हुए समय की जगह गाने की पूरी अवधि दिखाता है</string>
     <string name="sleep_timer_fade_out">रोकने से पहले आवाज़ धीमी करें</string>
     <string name="sleep_timer_fade_out_subtitle">आख़िरी 30 सेकंड में आवाज़ धीरे-धीरे कम करता है</string>
-    <string name="disable_spotify_canvas">Spotify Canvas बंद करें</string>
-    <string name="disable_spotify_canvas_subtitle">Spotify Canvas कभी इस्तेमाल न करें। एनिमेटेड कवर बाकी स्रोतों से आएँगे</string>
+    <string name="disable_spotify_canvas">Motion artwork</string>
+    <string name="disable_spotify_canvas_subtitle">Show animated artwork when available</string>
     <plurals name="queue_removed_count">
         <item quantity="one">%1$d गाना हटाया गया</item>
         <item quantity="other">%1$d गाने हटाए गए</item>

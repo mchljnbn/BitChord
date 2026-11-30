@@ -216,11 +216,11 @@ private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
     }
 
     TvSetupPage(
-        title = if (signedIn) "Signed In" else "Sign In to YouTube Music",
+        title = if (signedIn) "Signed In" else "Sign In to Spotify",
         message = if (signedIn) {
             "BitChord will use ${account?.name ?: "your account"}'s library and recommendations."
         } else {
-            "Bring your library, playlists and recommendations. You can also do this later in Settings."
+            "Bring your Spotify library, playlists and recommendations. You can also do this later in Settings."
         },
         hero = { TvAppMark(size = 77.dp) },
     ) {
@@ -233,8 +233,7 @@ private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
     }
 
     if (signingIn && !signedIn) {
-        // Phone (QR) sign-in is held back from setup for now; Settings still offers it.
-        TvAccountDialog(viewModel = viewModel, onDismiss = { signingIn = false }, allowPhoneSignIn = false)
+        TvAccountDialog(viewModel = viewModel, onDismiss = { signingIn = false })
     }
 }
 

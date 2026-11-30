@@ -3,7 +3,6 @@ import { useAppleAccess } from '@/data/apple/artistArt';
 import { useAppleSettings } from '@/data/apple/motionArt';
 import { useHostAccess } from '@/extension/useHostAccess';
 import { LYRIC_EXTENSION_ORIGINS } from '@/lyrics/http';
-import { useSpotifySettings } from '@/data/spotify/canvas';
 import {
   useDiscord,
   useDiscordConnect,
@@ -12,13 +11,6 @@ import {
   useDiscordOptions,
   type DiscordStatus,
 } from '@/extension/useDiscord';
-import {
-  openSpotifySignIn,
-  useRefreshSpotifyAuth,
-  useSetSpotifyConnected,
-  useSpotifyAuth,
-  type SpotifyAuthStatus,
-} from '@/extension/useSpotifyAuth';
 import { settingsUi } from './settingsStyles';
 import { Select } from '@/components/Select';
 
@@ -71,39 +63,6 @@ export function LyricSourcesAccess() {
   return <HostAccessValue {...useHostAccess(LYRIC_EXTENSION_ORIGINS)} />;
 }
 
-/** The Spotify row's words and button (SpotifyLibraryScreen's states). */
-export function SpotifyIntegration() {
-  const auth = useSpotifyAuth();
-  const connect = useSetSpotifyConnected();
-  const retry = useRefreshSpotifyAuth();
-  if (auth.state !== 'ready') return <span className={settingsUi.value}>{spotifyText(auth)}</span>;
-  const { browserSignedIn, connected, signedIn } = auth.auth;
-  const action = !browserSignedIn
-    ? { label: 'Sign In', run: openSpotifySignIn }
-    : !connected
-      ? { label: 'Connect', run: () => connect.mutate(true) }
-      : !signedIn
-        ? { label: 'Retry', run: () => retry.mutate() }
-        : { label: 'Disconnect', run: () => connect.mutate(false) };
-  return (
-    <span className={settingsUi.value}>
-      <span title={auth.auth.problem ?? undefined}>{spotifyText(auth)}</span>
-      <button className={settingsUi.inlineButton} onClick={action.run} disabled={connect.isPending || retry.isPending}>
-        {action.label}
-      </button>
-    </span>
-  );
-}
-
-function spotifyText(auth: SpotifyAuthStatus): string {
-  if (auth.state === 'checking') return 'Checking…';
-  if (auth.state === 'unavailable') return 'Not available in this version yet';
-  const { browserSignedIn, connected, signedIn, user } = auth.auth;
-  if (!browserSignedIn) return 'Not signed in in this browser';
-  if (!connected) return 'Disconnected';
-  return signedIn ? `Signed in as ${user?.name ?? 'your account'}` : 'Couldn’t read your account';
-}
-
 export function DiscordIntegration() {
   const status = useDiscord();
   const connect = useDiscordConnect();
@@ -150,22 +109,6 @@ export function Toggle({ label, detail, checked, onChange }: { label: string; de
   );
 }
 
-/** Spotify Canvas behind the lyrics; only offered once signed in to Spotify. */
-export function CanvasToggle() {
-  const auth = useSpotifyAuth();
-  const canvas = useSpotifySettings((s) => s.canvas);
-  const setCanvas = useSpotifySettings((s) => s.setCanvas);
-  if (auth.state !== 'ready' || !auth.auth.signedIn) return null;
-  return (
-    <Toggle
-      label="Spotify Canvas"
-      detail="Spotify’s looping clip behind the lyrics. Not on metered connections or with reduced motion."
-      checked={canvas}
-      onChange={setCanvas}
-    />
-  );
-}
-
 const ACTIVITY_TYPES: { value: DiscordPresenceOptions['activityType']; label: string }[] = [
   { value: 'listening', label: 'Listening to' },
   { value: 'playing', label: 'Playing' },
@@ -180,7 +123,7 @@ const STATUSES: { value: DiscordPresenceOptions['status']; label: string }[] = [
   { value: 'invisible', label: 'Invisible' },
 ];
 
-/** Discord presence (prompt §7.3): opt-in, with the one-line warning, then how the card reads. */
+/** Discord presence (prompt §7.2): opt-in, with the one-line warning, then how the card reads. */
 export function DiscordSettings() {
   const status = useDiscord();
   const setEnabled = useDiscordEnabled();

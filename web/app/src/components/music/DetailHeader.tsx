@@ -15,13 +15,13 @@ interface DetailHeaderProps {
   onPlay: () => void;
   onShuffle: () => void;
   canPlay: boolean;
-  /** More actions after the library toggle (a Spotify playlist's Import). */
+  /** More actions after the library toggle. */
   extra?: React.ReactNode;
   /** Apple's motion artwork for an album, over the cover once it plays. */
   motion?: AppleMotion | null;
 }
 
-/** Shuffle (circle) · Play (pill), report §14; also the Spotify playlist's Import button. */
+/** Shuffle (circle) · Play (pill), report §14. */
 export const detailButton = {
   pill: 'inline-flex h-9 min-w-[150px] items-center justify-center gap-1.5 rounded-[24px] bg-pill-bg px-3 type-title-3-emphasized text-pill disabled:opacity-40 enabled:hover:opacity-90',
   circle:

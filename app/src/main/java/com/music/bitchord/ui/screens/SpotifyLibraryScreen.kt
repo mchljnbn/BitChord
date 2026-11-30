@@ -12,20 +12,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import org.jetbrains.compose.resources.painterResource
-import com.music.bitchord.sharedui.resources.spotify_logo
-import com.music.bitchord.sharedui.resources.Res
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,30 +38,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
-import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.auth.SpotifySession
+import com.music.bitchord.auth.clearSpotifyWebSession
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyPlaylist
-import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.sharedui.resources.Res
+import com.music.bitchord.sharedui.resources.spotify_logo
+import org.jetbrains.compose.resources.painterResource
 
 /**
- * The signed-in Spotify account's playlists. A tap opens one as an ordinary
- * playlist page ([onOpenPlaylist]) — this screen is only the way in.
+ * The connected Spotify account's playlists, loaded from the Web API with the
+ * same encrypted PKCE session the player uses. A tap opens a playlist as an
+ * ordinary BitChord detail page; this screen is only the way in.
  */
 @Composable
 fun SpotifyLibraryScreen(
     onOpenPlaylist: (SpotifyPlaylist) -> Unit,
     onOpenLogin: () -> Unit,
-    onOpenTokenSetup: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    val cookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val state by SpotifySession.state.collectAsStateWithLifecycle()
+    val account by SpotifySession.account.collectAsStateWithLifecycle()
+    val signedIn = state is SpotifySession.State.SignedIn
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(cookie) {
-        if (cookie.isBlank()) {
+    LaunchedEffect(state) {
+        if (!signedIn) {
             playlists = emptyList()
             error = null
             return@LaunchedEffect
@@ -74,7 +75,7 @@ fun SpotifyLibraryScreen(
         error = null
         runCatching { SpotifyLibrary.playlists() }
             .onSuccess { playlists = it }
-            .onFailure { error = it.message }
+            .onFailure { error = it.message ?: "Could not load Spotify playlists." }
         loading = false
     }
 
@@ -101,25 +102,47 @@ fun SpotifyLibraryScreen(
                 )
             }
         }
-        if (cookie.isBlank()) {
+        if (!signedIn) {
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(
-                        text = stringResource(R.string.spotify_connect_subtitle),
+                        text = when (val current = state) {
+                            is SpotifySession.State.Error -> current.message
+                            SpotifySession.State.Expired -> "Your Spotify session expired. Sign in again."
+                            else -> stringResource(R.string.spotify_connect_subtitle)
+                        },
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (state is SpotifySession.State.Error) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = onOpenLogin) {
                         Text(stringResource(R.string.spotify_sign_in))
                     }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = onOpenTokenSetup) {
-                        Text(stringResource(R.string.spotify_use_spdc_token))
-                    }
                 }
             }
         } else {
+            item {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                    account?.let { profile ->
+                        Text(
+                            text = profile.name.ifBlank { profile.email },
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            clearSpotifyWebSession()
+                            SpotifySession.signOut()
+                        },
+                    ) {
+                        Text(stringResource(R.string.spotify_disconnect))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
             if (loading) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {

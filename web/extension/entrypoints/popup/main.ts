@@ -7,7 +7,6 @@ import {
   type ParamsOf,
   type ResultOf,
   type DiscordState,
-  type SpotifyAuthState,
   type YtAuthState,
 } from '@bitchord/shared/bridge';
 
@@ -105,35 +104,6 @@ function button(text: string, onClick: () => void, title?: string): HTMLElement 
   return action;
 }
 
-/** Spotify: the browser's open.spotify.com session, as for YouTube. */
-function spotifyRow(state: SpotifyAuthState | null): HTMLLIElement {
-  if (!state) return simpleRow('Spotify', 'Checking…');
-  const row = el('li', 'row account');
-  const who = el('span', 'who');
-  let action: HTMLElement;
-  if (!state.browserSignedIn) {
-    who.append(el('span', 'title', 'Spotify'), el('span', 'detail', 'Not signed in in this browser'));
-    action = button('Sign in', () => void call('spotify.signIn', {}));
-  } else if (!state.connected) {
-    who.append(el('span', 'title', 'Spotify'), el('span', 'detail', 'Disconnected'));
-    action = button('Connect', () => void call('spotify.setConnected', { connected: true }).then(setSpotify));
-  } else if (!state.signedIn) {
-    const detail = el('span', 'detail', 'Couldn’t read your account');
-    if (state.problem) detail.title = state.problem;
-    who.append(el('span', 'title', 'Spotify'), detail);
-    action = button('Retry', () => void call('spotify.authState', { refresh: true }).then(setSpotify));
-  } else {
-    who.append(el('span', 'title', state.user?.name ?? 'Spotify'), el('span', 'detail', 'Spotify'));
-    action = button(
-      'Disconnect',
-      () => void call('spotify.setConnected', { connected: false }).then(setSpotify),
-      'Stop using this account in BitChord. You stay signed in to Spotify.',
-    );
-  }
-  row.append(avatarOf(state.user?.avatarUrl), who, action);
-  return row;
-}
-
 /** Discord: connect on the extension's own page; presence itself is switched on in the web player. */
 function discordRow(state: DiscordState | null): HTMLLIElement | null {
   if (state && !state.available) return null;
@@ -164,7 +134,6 @@ function discordRow(state: DiscordState | null): HTMLLIElement | null {
 
 const list = document.getElementById('integrations')!;
 let youtubeState: YtAuthState | null = null;
-let spotifyState: SpotifyAuthState | null = null;
 let discordStateNow: DiscordState | null = null;
 
 function render(): void {
@@ -173,17 +142,12 @@ function render(): void {
   list.replaceChildren(
     youtube,
     ...(youtube.problemRow ? [youtube.problemRow] : []),
-    spotifyRow(spotifyState),
     ...(discord ? [discord] : []),
   );
 }
 
 function setYoutube(state: YtAuthState): void {
   youtubeState = state;
-  render();
-}
-function setSpotify(state: SpotifyAuthState): void {
-  spotifyState = state;
   render();
 }
 function setDiscord(state: DiscordState): void {
@@ -199,5 +163,4 @@ render();
 call('yt.authState', {})
   .then(setYoutube)
   .catch(() => list.replaceChildren(simpleRow('YouTube Music', 'Couldn’t read the session')));
-call('spotify.authState', {}).then(setSpotify).catch(() => undefined);
 call('discord.state', {}).then(setDiscord).catch(() => undefined);
