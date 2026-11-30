@@ -110,6 +110,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // available to the catalogue and player. Must follow AuthStore: both
         // encrypted stores share the Keystore master key on first launch.
         SpotifySession.init(this)
+        spotifyWebApi = com.music.bitchord.auth.SpotifyWebApiAccount(this)
         val spotifyClientId = SpotifySession.clientId.value
         if (spotifyClientId.isNotBlank()) {
             SpotifyRemoteController.init(
@@ -119,9 +120,16 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             )
         }
         SpotifyLibrary.auth = SpotifyLibrary.Auth {
-            SpotifySession.accessToken()?.let { SpotifyLibrary.Tokens(it, null) }
+            val web = spotifyWebApi.validAccessToken()
+            if (web != null) {
+                SpotifyLibrary.Tokens(web, null)
+            } else {
+                SpotifySession.accessToken()?.let { SpotifyLibrary.Tokens(it, null) }
+            }
         }
-        SpotifyLibrary.refresh = { SpotifySession.refresh() }
+        SpotifyLibrary.refresh = {
+            spotifyWebApi.forceRefresh() ?: SpotifySession.refresh()
+        }
         val appScope = kotlinx.coroutines.CoroutineScope(
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
         )
@@ -381,6 +389,8 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
 
     companion object {
         lateinit var authStore: AuthStore
+            private set
+        lateinit var spotifyWebApi: com.music.bitchord.auth.SpotifyWebApiAccount
             private set
 
         /**

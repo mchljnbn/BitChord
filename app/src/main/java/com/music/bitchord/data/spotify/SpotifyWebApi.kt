@@ -612,8 +612,11 @@ object SpotifyWebApi {
         url: String,
         body: RequestBody? = null,
     ): String {
-        var token = SpotifySession.accessToken()
+        val webApi = runCatching { com.music.bitchord.BitChordApplication.spotifyWebApi }.getOrNull()
+        val webToken = webApi?.validAccessToken()
+        var token = webToken ?: SpotifySession.accessToken()
             ?: throw IllegalStateException("Spotify is not signed in")
+        val usingWebApi = webToken != null
         var refreshed = false
         var rateLimited = false
         var serverRetried = false
@@ -637,8 +640,11 @@ object SpotifyWebApi {
 
                 response.code == 401 && !refreshed -> {
                     refreshed = true
-                    token = SpotifySession.refresh()
-                        ?: throw IllegalStateException("Spotify session expired. Please sign in again.")
+                    token = if (usingWebApi) {
+                        webApi?.forceRefresh() ?: SpotifySession.refresh()
+                    } else {
+                        SpotifySession.refresh()
+                    } ?: throw IllegalStateException("Spotify session expired. Please sign in again.")
                 }
 
                 response.code == 401 ->
