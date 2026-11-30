@@ -158,7 +158,7 @@ android {
     // The phone <-> watch protocol, one file shared with the watch app so the
     // two cannot drift. See wearos/protocol/.../WearProtocol.kt.
     sourceSets {
-        getByName("main") { java.srcDir("../wearos/protocol") }
+        getByName("main") { java.directories += "../wearos/protocol" }
     }
 
     ndkVersion = "28.2.13676358"
@@ -275,6 +275,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // The dev/prod flavors set app_name. AGP 9 turns resValues off by default.
+        resValues = true
     }
     testOptions {
         unitTests {

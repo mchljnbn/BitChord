@@ -46,7 +46,7 @@ android {
 
     sourceSets {
         // The phone <-> watch protocol, shared with :app. See WearProtocol.
-        getByName("main") { java.srcDir("protocol") }
+        getByName("main") { java.directories += "protocol" }
     }
 
     flavorDimensions += "env"

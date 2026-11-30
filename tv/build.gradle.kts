@@ -154,12 +154,12 @@ android {
      */
     sourceSets {
         getByName("main") {
-            java.srcDir("../app/src/main/java")
+            java.directories += "../app/src/main/java"
             res.srcDir("../app/src/main/res")
             assets.srcDir("../app/src/main/assets")
             jniLibs.srcDir("../app/src/main/jniLibs")
         }
-        getByName("debug") { java.srcDir("../app/src/debug/java") }
+        getByName("debug") { java.directories += "../app/src/debug/java" }
         // Created later by the "dev" flavor below, so picked up when it appears.
         configureEach { if (name == "dev") manifest.srcFile("src/dev/AndroidManifest.xml") }
     }
@@ -273,6 +273,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // The dev/prod flavors set app_name. AGP 9 turns resValues off by default.
+        resValues = true
     }
     testOptions {
         unitTests {
