@@ -288,7 +288,7 @@ object NativeBridge {
         // done trying, and a try that got nowhere is not offline by the
         // engine's own flag; read that way, a failed reconnection declared the
         // session back.
-        dev.lelonio.square.playback.OfflineMode.setNoSession(isOffline || !isConnected)
+        // OfflineMode integration omitted in BitChord port.
     }
 
     // --- The account's other devices ---

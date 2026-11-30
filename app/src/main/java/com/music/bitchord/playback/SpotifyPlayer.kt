@@ -83,12 +83,6 @@ internal class SpotifyPlayer(
         invalidateState()
     }
 
-    fun setShuffleModeEnabled(enabled: Boolean) {
-        shuffleModeEnabled = enabled
-        runCatching { if (NativePlayerEngine.started) NativeBridge.setShuffle(enabled) }
-        invalidateState()
-    }
-
     override fun getState(): State {
         if (released) return State.Builder().build()
         val constrainedIndex = currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
@@ -146,8 +140,14 @@ internal class SpotifyPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    fun close() {
+        release()
+    }
+
     override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
-        setShuffleModeEnabled(shuffleModeEnabled)
+        this.shuffleModeEnabled = shuffleModeEnabled
+        runCatching { if (NativePlayerEngine.started) NativeBridge.setShuffle(shuffleModeEnabled) }
+        invalidateState()
         return Futures.immediateVoidFuture()
     }
 

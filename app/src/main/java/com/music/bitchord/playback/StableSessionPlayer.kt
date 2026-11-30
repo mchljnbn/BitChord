@@ -73,7 +73,7 @@ internal class StableSessionPlayer(
             // The app's shuffle lives on SessionPlayer (which reorders the
             // queue itself). Mirror it to the remote queue while it is idle.
             if (!spotifyActive) {
-                (spotify as? SpotifyPlayer)?.setShuffleModeEnabled(shuffleModeEnabled)
+                spotify?.shuffleModeEnabled = shuffleModeEnabled
             }
         }
 
