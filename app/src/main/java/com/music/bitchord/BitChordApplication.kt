@@ -111,6 +111,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // encrypted stores share the Keystore master key on first launch.
         SpotifySession.init(this)
         spotifyWebApi = com.music.bitchord.auth.SpotifyWebApiAccount(this)
+        com.music.bitchord.playback.NativePlayerEngine.init(this)
         val spotifyClientId = SpotifySession.clientId.value
         if (spotifyClientId.isNotBlank()) {
             SpotifyRemoteController.init(

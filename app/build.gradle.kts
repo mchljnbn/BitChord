@@ -78,6 +78,15 @@ val listenTogetherServer: String = (
         ?: "https://bitchord-listen-together.onrender.com"
     ).trim().trimEnd('/')
 
+/** Maps Android ABI names to Rust target triples for the librespot core. */
+val rustTargets = mapOf(
+    "arm64-v8a" to "aarch64-linux-android",
+    "armeabi-v7a" to "armv7-linux-androideabi",
+    "x86_64" to "x86_64-linux-android",
+)
+val nativeAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+val ndkVersionForCargo = "28.2.13676358"
+
 /*
  * The service that checks this app's hardware key attestation and issues addon
  * tokens. See AddonAuth. Overridable for a staging deployment. A fork that
@@ -614,6 +623,47 @@ abstract class BundleWearApk : DefaultTask() {
         out.resolve("BitChordWear.sha256").writeText(digest.digest().joinToString("") { "%02x".format(it) })
     }
 }
+
+/**
+ * Cross-compiles the Rust librespot core and drops .so files into jniLibs.
+ * Requires cargo-ndk and Android Rust targets.
+ */
+val cargoBuild by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Cross-compiles the librespot core for all configured ABIs"
+
+    val nativeDir = rootProject.file("native")
+    workingDir = nativeDir
+
+    inputs.dir(nativeDir.resolve("src"))
+    inputs.dir(nativeDir.resolve("vendor"))
+    inputs.file(nativeDir.resolve("Cargo.toml"))
+    inputs.file(nativeDir.resolve("Cargo.lock"))
+    outputs.dir(layout.projectDirectory.dir("src/main/jniLibs"))
+
+    val outputDir = layout.projectDirectory.dir("src/main/jniLibs").asFile.absolutePath
+    val abiArgs = nativeAbis.flatMap { listOf("-t", it) }
+    val cargo = File(System.getProperty("user.home"), ".cargo/bin/cargo")
+        .takeIf { it.canExecute() }?.absolutePath ?: "cargo"
+    commandLine(
+        listOf(cargo, "ndk") + abiArgs +
+            listOf("-P", "26", "-o", outputDir, "build", "--release"),
+    )
+
+    val ndkDir = File(android.sdkDirectory, "ndk/$ndkVersionForCargo")
+    val unmappedAbis = nativeAbis.filterNot { rustTargets.containsKey(it) }
+    require(unmappedAbis.isEmpty()) { "No Rust target mapped for ABI(s): $unmappedAbis" }
+    require(ndkDir.isDirectory) {
+        "NDK $ndkVersionForCargo not found at $ndkDir — install it with sdkmanager --install \"ndk;$ndkVersionForCargo\""
+    }
+    environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
+    File(System.getProperty("user.home"), ".cargo/bin").takeIf { it.isDirectory }?.let {
+        environment("PATH", "${it.absolutePath}:${System.getenv("PATH")}")
+    }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+    .configureEach { dependsOn(cargoBuild) }
 
 if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findProject(":wearos") != null) {
     androidComponents.onVariants { variant ->
