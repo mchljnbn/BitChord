@@ -1402,4 +1402,6 @@
     <string name="replay_year_summary_minutes">감상한 시간(분)</string>
     <string name="replay_year_mute">스토리 음소거</string>
     <string name="replay_year_unmute">스토리 음소거 해제</string>
+    <string name="spotify_library">Your Spotify library</string>
+    <string name="spotify_canvas_setup_description">Motion artwork plays from Apple Music, Tidal and the community index. Spotify Canvas is not available through the public API.</string>
 </resources>

@@ -150,7 +150,7 @@ object SpotifyLibrary {
             var retry = false
             var result: JsonObject? = null
             Http.transportClient.newCall(request).execute().use { response ->
-                val payload = response.body?.string().orEmpty()
+                val payload = response.body.string()
                 if (response.code == 401 && attempt == 0) {
                     retry = true
                 } else if (!response.isSuccessful) {

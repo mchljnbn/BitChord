@@ -1513,4 +1513,6 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="spotify_library">Your Spotify library</string>
+    <string name="spotify_canvas_setup_description">Motion artwork plays from Apple Music, Tidal and the community index. Spotify Canvas is not available through the public API.</string>
 </resources>

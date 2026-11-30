@@ -1533,4 +1533,6 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="spotify_library">Your Spotify library</string>
+    <string name="spotify_canvas_setup_description">Motion artwork plays from Apple Music, Tidal and the community index. Spotify Canvas is not available through the public API.</string>
 </resources>
