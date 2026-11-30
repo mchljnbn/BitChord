@@ -23,6 +23,13 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
+    - name: Install Android SDK platform 37.1
+      run: |
+        SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+        SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+        [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+        yes | "$SDKMANAGER" --install "platforms;android-37.1"
+
     - name: Setup Secrets (Keystore & local.properties)
       run: |
         echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties

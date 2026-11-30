@@ -65,7 +65,10 @@ kotlin {
 
 android {
     namespace = "com.music.bitchord.shared"
-    compileSdk = 36
+    // Keep the library's published AAR metadata at the app's compile floor.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     // Without a minSdk the library's manifest has no <uses-sdk>, which the
     // manifest merger reads as targetSdk < 4 and answers by granting every app
     // that depends on it READ_PHONE_STATE — a permission nothing here uses.

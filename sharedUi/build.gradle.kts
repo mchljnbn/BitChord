@@ -104,7 +104,10 @@ kotlin {
 
 android {
     namespace = "com.music.bitchord.sharedui"
-    compileSdk = 36
+    // Compose 1.13 requires at least API 37.1.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig {
         minSdk = 26
     }
