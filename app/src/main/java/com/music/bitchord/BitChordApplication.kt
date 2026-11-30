@@ -2,8 +2,6 @@ package com.music.bitchord
 
 import android.app.Application
 import androidx.annotation.OptIn
-import androidx.compose.ui.ComposeUiFlags
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.media3.common.util.UnstableApi
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -65,7 +63,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         get() = Configuration.Builder().build()
 
     @OptIn(UnstableApi::class)
-    @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
         // The player is drawn by the shared UI module; this is what it reads
@@ -94,13 +91,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             java.util.logging.LogManager.getLogManager().reset()
             java.util.logging.Logger.getLogger("").level = java.util.logging.Level.OFF
         }
-        // Compose re-votes the window's frame rate from dispatchDraw on every
-        // frame (API 35+), and Samsung's View logs each vote together with a
-        // stack walk of its caller: measured on an S22, 8,000 lines in two
-        // minutes, two stack traces built on the main thread per frame. The app
-        // asks for its refresh rate itself (MainActivity.applyPerformanceMode),
-        // so those votes buy nothing — and they kept resetting that request.
-        ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
+        // Compose 1.13 removed the adaptive-refresh-rate flag that used to be
+        // disabled here. MainActivity.applyPerformanceMode still asks the
+        // window for the refresh rate directly.
         // The Spotify catalogue uses the one PKCE session below. The old
         // `sp_dc` WebView harvest is gone: it was a second, unrelated login and
         // its private GraphQL tokens are not used by this fork.
