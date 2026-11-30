@@ -662,8 +662,15 @@ val cargoBuild by tasks.registering(Exec::class) {
     }
 }
 
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
-    .configureEach { dependsOn(cargoBuild) }
+fun wireCargoBuildToMergeJniLibs() {
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+        .configureEach { dependsOn(cargoBuild) }
+    rootProject.findProject(":tv")?.tasks?.matching {
+        it.name.startsWith("merge") && it.name.endsWith("JniLibFolders")
+    }?.configureEach { dependsOn(cargoBuild) }
+}
+wireCargoBuildToMergeJniLibs()
+gradle.projectsEvaluated { wireCargoBuildToMergeJniLibs() }
 
 if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findProject(":wearos") != null) {
     androidComponents.onVariants { variant ->
