@@ -33,7 +33,6 @@
     <string name="on_device">ในอุปกรณ์</string>
     <string name="playlists">เพลย์ลิสต์</string>
     <string name="new_playlist">เพลย์ลิสต์ใหม่</string>
-    <string name="saved_to_youtube_music">บันทึกลง YouTube Music แล้ว</string>
     <string name="sign_in">ลงชื่อเข้าใช้</string>
     <string name="sign_out">ออกจากระบบ</string>
     <string name="signed_in">ลงชื่อเข้าใช้แล้ว</string>
@@ -64,7 +63,6 @@
     <string name="artists">ศิลปิน</string>
     <string name="albums">อัลบั้ม</string>
     <string name="no_album_metadata">ไม่มีแทร็กใดระบุว่ามาจากอัลบั้มไหน</string>
-    <string name="search_empty">ค้นหาเพลงหลายล้านเพลงบน YouTube Music</string>
     <string name="recent_searches">การค้นหาล่าสุด</string>
     <string name="clear">ล้าง</string>
     <string name="search_hint">ศิลปิน เพลง เนื้อเพลง และอื่น ๆ</string>
@@ -80,16 +78,12 @@
     <string name="source">แหล่งข้อมูล</string>
     <string name="lossless_audio">เสียงไม่สูญเสียคุณภาพ</string>
     <string name="prefer_lossless">เลือกใช้ไฟล์ไม่สูญเสียคุณภาพก่อน</string>
-    <string name="lossless_source_subtitle">FLAC และ ALAC ตรงจากแหล่งที่มา</string>
     <string name="overridden">ถูกแทนที่</string>
-    <string name="add_module_source">เพิ่มแหล่งข้อมูลโมดูล</string>
     <string name="remove_source">นำแหล่งข้อมูลนี้ออก</string>
     <string name="test">ทดสอบ</string>
     <string name="testing">กำลังทดสอบ…</string>
     <string name="connected">เชื่อมต่อแล้ว</string>
     <string name="account_integrations">บัญชีและการเชื่อมต่อ</string>
-    <string name="youtube_premium_audio">เสียง YouTube Premium</string>
-    <string name="youtube_premium_audio_subtitle">ฉันมี Premium: สตรีม Opus คุณภาพสูงกว่า ~256 kbps แทน 160 kbps มาตรฐาน</string>
     <string name="account_scrobbling">บัญชีและการสโครบเบิล</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">การสโครบเบิล</string>
@@ -118,17 +112,10 @@
     <string name="open_releases_page">เปิดหน้าเวอร์ชันที่เผยแพร่</string>
     <string name="whats_new">มีอะไรใหม่</string>
     <string name="log_copied">คัดลอกล็อกแล้ว · %1$d บรรทัด</string>
-    <string name="sign_in_youtube_music">ลงชื่อเข้าใช้ YouTube Music</string>
-    <string name="choose_a_channel">เลือกช่อง</string>
-    <string name="channel_session_unavailable">ยังไม่มีเซสชันในหน้านี้ — เปิด YouTube Music ก่อน</string>
-    <string name="channel_switch_instructions">สลับด้วยรูปโปรไฟล์ แล้วแตะใช้ช่องนี้</string>
-    <string name="use_this_channel">ใช้ช่องนี้</string>
     <string name="sign_in_discord">ลงชื่อเข้าใช้ Discord</string>
     <string name="personalized_recommendations">รับคำแนะนำที่ปรับให้เหมาะกับคุณ</string>
     <string name="play_next">เล่นต่อไป</string>
     <string name="queue">คิว</string>
-    <string name="source_setup_required">แตะเพื่อตั้งค่าให้เสร็จสมบูรณ์</string>
-    <string name="source_unreachable">ตอนนี้เชื่อมต่อไม่ได้ · %1$s</string>
     <string name="checking">กำลังตรวจสอบ…</string>
     <string name="failed">ล้มเหลว</string>
     <string name="widget_square_label">กำลังเล่น 2×2</string>
@@ -315,7 +302,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">บัญชี Discord</string>
     <string name="discord_button_variables">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็กปัจจุบัน</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็ก ปุ่มแรกเปิดเพลงบน YouTube Music ส่วนปุ่มที่สองเปิดโปรเจกต์นี้</string>
+    <string name="discord_buttons_footer">The first button opens the current track in Spotify.</string>
     <string name="discord_presence_footer">การ์ดจะอัปเดตเมื่อแทร็ก ตำแหน่ง หรือสถานะการเล่นเปลี่ยนไป และจะล้างเมื่อหยุดเล่น</string>
     <string name="discord_show_audio_quality">แสดงคุณภาพเสียง</string>
     <string name="discord_show_audio_quality_subtitle">ข้อมูล Hi-Res, Lossless และ Dolby บนการ์ดสถานะ</string>
@@ -349,7 +336,7 @@
     <string name="wifi_only_download_refusal">การดาวน์โหลดจำกัดไว้เฉพาะ Wi-Fi ปิดการตั้งค่านี้เพื่อใช้เน็ตมือถือ</string>
     <string name="pinned_playlist_limit">ปักหมุดได้สูงสุด %1$d เพลย์ลิสต์</string>
     <string name="downloaded_playlist">เพลย์ลิสต์ที่ดาวน์โหลดไว้</string>
-    <string name="library_sign_in_description">ลงชื่อเข้าใช้บัญชี Google เพื่อดูเพลงที่ถูกใจ เพลย์ลิสต์ และประวัติ YouTube Music ของคุณ</string>
+    <string name="library_sign_in_description">Sign in with Spotify to see your library here.</string>
     <string name="downloads_progress">การดาวน์โหลด · %1$d%%</string>
     <string name="downloads_finished">การดาวน์โหลด · เสร็จสิ้น</string>
     <string name="downloading_progress">กำลังดาวน์โหลด · %1$d%%</string>
@@ -359,7 +346,6 @@
     <string name="saved_to_bitchord_folder">บันทึกลง Music/BitChord แล้ว</string>
     <string name="nothing_downloading">ไม่มีการดาวน์โหลด</string>
     <string name="nothing_to_explore">ยังไม่มีอะไรให้สำรวจตอนนี้</string>
-    <string name="no_youtube_music_results">ไม่มีผลลัพธ์จาก YouTube Music</string>
     <string name="library_empty">ยังไม่มีอะไรในคลังเพลงของคุณ</string>
     <string name="history_sign_in_required">ลงชื่อเข้าใช้เพื่อดูสิ่งที่คุณเคยฟัง</string>
     <string name="history_empty">ยังไม่มีการเล่นเพลง</string>
@@ -367,7 +353,7 @@
     <string name="downloaded_playlist_empty">ไม่มีเพลงจากเพลย์ลิสต์นี้เหลืออยู่ในอุปกรณ์นี้</string>
     <string name="no_local_audio_found">ไม่พบไฟล์เสียงในอุปกรณ์นี้</string>
     <string name="no_internet_connection">ไม่มีการเชื่อมต่ออินเทอร์เน็ต</string>
-    <string name="youtube_request_rejected">YouTube Music ปฏิเสธคำขอ ลองลงชื่อเข้าใช้อีกครั้ง</string>
+    <string name="youtube_request_rejected">Spotify request was rejected. Sign in again.</string>
     <string name="something_went_wrong">เกิดข้อผิดพลาดบางอย่าง</string>
     <string name="unknown_artist">ศิลปินที่ไม่ทราบชื่อ</string>
     <plurals name="downloads_failed_count">
@@ -407,7 +393,7 @@
     <plurals name="log_copied_line_count">
         <item quantity="other">คัดลอกล็อกแล้ว · %1$d บรรทัด</item>
     </plurals>
-    <string name="integrate_spotify_canvas">ตั้งค่า Spotify Canvas</string>
+    <string name="integrate_spotify_canvas">Animated artwork sources</string>
     <string name="lastfm_login">เข้าสู่ระบบ Last.fm</string>
     <string name="lastfm_login_description">ลงชื่อเข้าใช้บัญชี Last.fm ของคุณเพื่อเปิดใช้งานการสโครบเบิล</string>
     <string name="lastfm_now_playing_subtitle">อัปเดต Last.fm ด้วยสิ่งที่คุณกำลังฟัง</string>
@@ -456,7 +442,7 @@
     <string name="rich_presence_footer">แสดงสิ่งที่คุณกำลังเล่นบนโปรไฟล์ Discord ของคุณ</string>
     <string name="save_name">บันทึกชื่อ</string>
     <string name="saved_to_downloads">บันทึกลงการดาวน์โหลดแล้ว</string>
-    <string name="saved_to_youtube_music_account">บันทึกลงบัญชี YouTube Music ของคุณแล้ว</string>
+    <string name="saved_to_youtube_music_account">Saved to your Spotify account</string>
     <string name="scrobble_delay">ความล่าช้าในการสโครบเบิล</string>
     <string name="scrobble_delay_subtitle">เล่นเพลงไปถึงจุดไหนแล้วจึงสโครบเบิล</string>
     <string name="scrobble_timing">จังหวะเวลาสโครบเบิล</string>
@@ -476,27 +462,20 @@
     <string name="sleep_timer">ตัวจับเวลาปิดเพลง</string>
     <string name="sleep_timer_custom">กำหนดเอง</string>
     <string name="start_sleep_timer">เริ่มตั้งเวลา</string>
-    <string name="sources_no_lossless">ไม่มีแหล่งข้อมูลที่เปิดใช้งานสามารถให้เสียงแบบไม่สูญเสียคุณภาพได้ เพิ่มแอดออนเพื่อเล่นไฟล์ไม่สูญเสียคุณภาพโดยไม่ต้องแปลงไฟล์</string>
-    <string name="sources_order_footer">หากแหล่งข้อมูลหนึ่งไม่มีแทร็กหรือเชื่อมต่อไม่ได้ BitChord จะลองแหล่งถัดไป แหล่งข้อมูลที่อยู่เหนือ YouTube สามารถแทนที่การบันทึกของ YouTube ได้เมื่อให้เวอร์ชันที่ดีกว่า</string>
-    <string name="sources_order_header">แหล่งข้อมูล เรียงตามลำดับที่ลอง</string>
-    <string name="sources_quality_capped">การเชื่อมต่อนี้ตั้งไว้ต่ำกว่าคุณภาพสูง สตรีมจึงถูกแปลงให้พอดีกับขีดจำกัดนั้น การดาวน์โหลดไม่ได้รับผลกระทบ</string>
     <string name="jiosaavn_mismatch_warning">อาจจับคู่กับเพลงผิดเวอร์ชัน เปิดใช้โดยยอมรับความเสี่ยงเอง</string>
     <string name="enable_jiosaavn">เปิดใช้ JioSaavn หรือไม่</string>
     <string name="enable_anyway">เปิดใช้ต่อไป</string>
-    <string name="sources_subtitle">เสียงมาจากที่ใดและลำดับที่ใช้</string>
+    <string name="sources_subtitle">Local music and file sources</string>
     <string name="source_matching">การจับคู่แหล่งที่มา</string>
     <string name="upgrade_length_slack">ค่าคลาดเคลื่อนของความยาวแทร็ก</string>
     <string name="upgrade_length_slack_subtitle">ความต่างของความยาวสูงสุดที่ยอมรับสำหรับสตรีมทดแทน</string>
     <string name="upgrade_length_slack_footer">ค่าคลาดเคลื่อนที่มากขึ้นจะยอมรับการจับคู่ได้มากขึ้น ค่าที่น้อยลงจะเข้มงวดกว่า ค่าเริ่มต้นคือ 5 วินาที</string>
     <string name="seconds_short">%1$d วิ</string>
-    <string name="spdc_token">โทเคน sp_dc</string>
     <string name="spotify_canvas_setup">ตั้งค่า Spotify</string>
-    <string name="spotify_canvas_setup_description">หากต้องการใช้ Spotify Canvas ให้ระบุคุกกี้ sp_dc ของ Spotify</string>
-    <string name="spotify_canvas_setup_steps">1. ลงชื่อเข้าใช้ที่ open.spotify.com ในเบราว์เซอร์\n2. เปิดเครื่องมือสำหรับนักพัฒนา จากนั้นไปที่ Application และ Cookies\n3. คัดลอกค่าของคุกกี้ sp_dc\n4. วางไว้ด้านล่าง</string>
     <string name="spotify_canvas_auto_hide">ซ่อนปุ่มควบคุมอัตโนมัติ</string>
-    <string name="spotify_canvas_auto_hide_subtitle">ย่อเพลเยอร์ครึ่งจอหลัง 5 วินาทีขณะเล่น Spotify Canvas</string>
-    <string name="prioritize_spotify_canvas">ให้ความสำคัญกับ Spotify Canvas</string>
-    <string name="prioritize_spotify_canvas_subtitle">ลอง Spotify ก่อน Apple Music และผู้ให้บริการปกแบบเคลื่อนไหวอื่นๆ</string>
+    <string name="spotify_canvas_auto_hide_subtitle">Hide animated artwork when the animation finishes</string>
+    <string name="prioritize_spotify_canvas">Prioritize motion artwork</string>
+    <string name="prioritize_spotify_canvas_subtitle">Prefer animated artwork over static cover art</string>
     <string name="status">สถานะ</string>
     <string name="status_dialog_message">สิ่งที่บัญชีของคุณแสดงขณะเปิดใช้งานการแสดงสถานะ</string>
     <string name="status_dnd">ห้ามรบกวน</string>
@@ -533,7 +512,7 @@
     <string name="lyrics_share_description">บรรทัดที่คุณเลือก เรียงเป็นการ์ดพร้อมปก</string>
     <string name="lyrics_share_story">แปลงเป็นสตอรี่</string>
     <string name="lyrics_share_story_revert">แปลงเป็นการ์ด</string>
-    <string name="lyrics_share_canvas">แคนวาส</string>
+    <string name="lyrics_share_canvas">Motion artwork</string>
     <string name="lyrics_share_video">วิดีโอ</string>
     <string name="lyrics_share_image">รูปภาพ</string>
     <string name="lyrics_share_saving">กำลังบันทึก…</string>
@@ -680,8 +659,6 @@
     <string name="swipe_plays_next">การปัดเพลงจะเล่นเพลงนั้นต่อไป</string>
     <string name="swipe_adds_to_queue">เมื่อปิด การปัดจะเพิ่มเพลงไปที่ท้ายคิวแทน</string>
     <string name="import_backup_warning">การดำเนินการนี้จะแทนที่การตั้งค่าและประวัติการฟังของอุปกรณ์นี้ด้วยเนื้อหาในไฟล์ ส่งออกข้อมูลปัจจุบันก่อนหากต้องการเก็บไว้</string>
-    <string name="youtube_music_account">บัญชี YouTube Music</string>
-    <string name="tap_to_sign_in_google">แตะเพื่อลงชื่อเข้าใช้ด้วย Google</string>
     <string name="export_succeeded">ส่งออกการตั้งค่าและ %1$s แล้ว</string>
     <string name="export_failed">ส่งออกไม่สำเร็จ: %1$s</string>
     <string name="import_succeeded">นำเข้า %1$s จาก v%2$s แล้ว</string>
@@ -699,21 +676,13 @@
     <string name="all_time">ตลอดเวลา</string>
     <string name="switch_account">สลับบัญชี</string>
     <string name="accounts">บัญชี</string>
-    <string name="profiles">โปรไฟล์</string>
     <string name="personal">ส่วนตัว</string>
     <string name="brand_account">บัญชีแบรนด์</string>
     <string name="add_account">เพิ่มบัญชี</string>
     <string name="manage_accounts">จัดการบัญชี</string>
     <string name="current_account">บัญชีปัจจุบัน</string>
-    <string name="current_profile">โปรไฟล์ปัจจุบัน</string>
     <string name="selected_account">บัญชีที่เลือก</string>
     <string name="listen_as">ฟังในฐานะ</string>
-    <string name="default_youtube_profile">โปรไฟล์เริ่มต้นของ YouTube Music</string>
-    <string name="account_profiles_help">บัญชี Google หนึ่งบัญชีสามารถมีโปรไฟล์ส่วนตัวและโปรไฟล์แบรนด์ได้ แต่ละโปรไฟล์มีคลังเพลง เพลงที่ถูกใจ และประวัติของตัวเอง</string>
-    <string name="choose_profile">เลือกโปรไฟล์</string>
-    <string name="use_this_profile">ใช้โปรไฟล์นี้</string>
-    <string name="switch_profile_hint">สลับโดยใช้รูปโปรไฟล์ แล้วใช้โปรไฟล์นี้</string>
-    <string name="profile_unavailable">ยังไม่มีโปรไฟล์ที่ลงชื่อเข้าใช้ในหน้านี้</string>
 
     <!-- Listen together -->
     <string name="listen_together">ฟังด้วยกัน</string>
@@ -735,7 +704,6 @@
     <string name="listen_together_create">สร้างปาร์ตี้</string>
     <string name="listen_together_create_subtitle">รับรหัสไปแชร์กับเพื่อน</string>
     <string name="listen_together_create_footer">คุณจะได้รหัสหกตัวอักษร ใครที่มีรหัสก็เข้าร่วมได้ สูงสุด %1$d เครื่องรวมเครื่องของคุณ</string>
-    <string name="listen_together_profile">โปรไฟล์ปาร์ตี้ของคุณ</string>
     <string name="listen_together_nickname_hint">ชื่อเล่นสำหรับปาร์ตี้นี้</string>
     <string name="listen_together_party_size">ขนาดปาร์ตี้</string>
     <string name="listen_together_party_size_subtitle">เลือกผู้ฟัง 2–10 คน</string>
@@ -829,7 +797,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Sign in to Spotify on your phone</string>
 
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
@@ -869,7 +837,6 @@
 
     <string name="source_already_added">Already added as %1$s</string>
 
-    <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
 
     <string name="upgrade_quality">Upgrade quality</string>
 
@@ -981,9 +948,8 @@
 
     <string name="player_theme_legacy_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
 
-    <string name="add_addon">Add an addon</string>
+    <string name="add_addon">Add source</string>
 
-    <string name="add_addon_detail">Point BitChord at an addon server you host or were given a link to</string>
 
     <string name="translation_language">Translation language</string>
 
@@ -1072,7 +1038,7 @@
     </plurals>
     <string name="party_queue_full">คิวเต็มแล้ว (ปาร์ตี้มีได้สูงสุด %d เพลง)</string>
 
-    <string name="addon_url_description">Paste the addon’s URL — either its root or its manifest.json. BitChord reads what it can search and stream, then asks it for tracks over plain HTTP.</string>
+    <string name="addon_url_description">Enter a source URL</string>
 
     <string name="sort_date_added_oldest">Date added (oldest first)</string>
 
@@ -1166,7 +1132,7 @@
     <string name="shelf_forgotten_favorites">Forgotten favorites</string>
 
 
-    <string name="shelf_recommended_music_videos">Recommended music videos</string>
+    <string name="shelf_recommended_music_videos">Recommended videos</string>
 
 
     <string name="shelf_from_your_library">From your library</string>
@@ -1178,7 +1144,7 @@
     <string name="shelf_new_releases">New releases</string>
 
 
-    <string name="shelf_top_music_videos">Top music videos</string>
+    <string name="shelf_top_music_videos">Top videos</string>
 
 
     <string name="shelf_for_you">For you</string>
@@ -1233,7 +1199,7 @@
     <string name="shelf_concerts">Concerts</string>
 
 
-    <string name="shelf_shorts">Shorts</string>
+    <string name="shelf_shorts">Short clips</string>
 
 
     <string name="shelf_single">Single</string>
@@ -1248,7 +1214,6 @@
     <string name="shelf_from_the_community">From the community</string>
 
 
-    <string name="shelf_youtube_charts">YouTube Charts</string>
 
 
     <string name="shelf_trending">Trending</string>
@@ -1257,7 +1222,7 @@
     <string name="shelf_recents">Recents</string>
 
 
-    <string name="subscriptions">Subscriptions</string>
+    <string name="subscriptions">Followed artists</string>
 
 
 
@@ -1270,31 +1235,20 @@
     <string name="card_songs_format">%1$s songs</string>
 
 
-    <string name="source_needs_lossless_output">ต้องใช้เอาต์พุตแบบ lossless · ใช้อุปกรณ์ที่รองรับ lossless</string>
-    <string name="source_needs_lossless_bt_codec">ต้องใช้เอาต์พุตแบบ lossless · Bluetooth ใช้ %1$s อยู่ ใช้อุปกรณ์ที่รองรับ lossless</string>
-    <string name="source_needs_lossless_bt_unknown">ต้องใช้เอาต์พุตแบบ lossless · ไม่ทราบว่ากำลังใช้ตัวแปลงสัญญาณ Bluetooth ใด</string>
-    <string name="source_downloads_on">อนุญาตให้ดาวน์โหลด</string>
-    <string name="source_downloads_off">สตรีมมิงเท่านั้น</string>
-    <string name="lossless_output_permission">ตรวจสอบตัวแปลงสัญญาณ Bluetooth</string>
-    <string name="lossless_output_permission_detail">อนุญาตอุปกรณ์ใกล้เคียงเพื่อให้หูฟัง LDAC หรือ LHDC ปลดล็อกส่วนเสริมแบบ lossless</string>
     <string name="cached_songs">เพลงในแคช</string>
-    <string name="cached_songs_subtitle">เพลงจาก YouTube และ JioSaavn ในแคชเพลง</string>
-    <string name="cached_songs_empty">ยังไม่มีเพลงในแคช เพลงที่คุณเล่นจาก YouTube หรือ JioSaavn จะแสดงที่นี่</string>
+    <string name="cached_songs_subtitle">Songs cached on this device</string>
+    <string name="cached_songs_empty">No cached songs yet</string>
     <string name="cached_song_partial">บางส่วน</string>
     <string name="remove_from_cache">นำออกจากแคช</string>
     <string name="cached_song_remove">นำออก</string>
     <string name="removed_from_cache">นำออกจากแคชเพลงแล้ว</string>
     <string name="show_cache_folder">แสดงโฟลเดอร์เพลงในแคช</string>
-    <string name="show_cache_folder_subtitle">เพิ่มโฟลเดอร์ในคลังเพลงที่มีเพลงจาก YouTube และ JioSaavn ที่เก็บไว้ในแคช</string>
+    <string name="show_cache_folder_subtitle">Open the folder where cached songs are stored</string>
     <string name="song_cache_unlimited">ไม่จำกัด</string>
     <string name="song_cache_unlimited_subtitle">ไม่มีขีดจำกัด เสียงในแคชอาจเพิ่มขึ้นจนพื้นที่จัดเก็บเต็ม</string>
     <string name="clear_song_cache_title">ล้างแคชเพลงใช่ไหม</string>
     <string name="clear_song_cache_warning">เพลงในแคชทั้งหมดจะถูกลบและโฟลเดอร์เพลงในแคชจะว่างเปล่า เพลงจะสตรีมใหม่ในครั้งถัดไปที่เล่น</string>
-    <string name="import_spotify">นำเข้าจาก Spotify</string>
-    <string name="import_spotify_subtitle">จากลิงก์เพลย์ลิสต์</string>
     <string name="local_playlist_subtitle">%1$d เพลง · ในเครื่องนี้</string>
-    <string name="lossless_output_permission_denied">สิทธิ์อุปกรณ์ใกล้เคียงปิดอยู่</string>
-    <string name="lossless_output_permission_denied_detail">แตะเพื่อเปิดการตั้งค่าและอนุญาตอุปกรณ์ใกล้เคียง — หากไม่มีจะอ่านโคเดกบลูทูธของคุณไม่ได้</string>
     <string name="recent_album">อัลบั้มล่าสุด</string>
     <string name="recent_ep">อีพีล่าสุด</string>
     <string name="recent_single">ซิงเกิลล่าสุด</string>
@@ -1303,32 +1257,15 @@
     <string name="spotify_disconnect">ยกเลิกการเชื่อมต่อ</string>
     <string name="spotify_empty_playlists">ไม่มีเพลย์ลิสต์ในบัญชีนี้</string>
     <string name="spotify_empty_tracks">เพลย์ลิสต์นี้ไม่มีเพลง</string>
-    <string name="spotify_import_button">นำเข้า</string>
-    <string name="spotify_import_description">วางลิงก์เพลย์ลิสต์สาธารณะ เพลงจะถูกจับคู่บน YouTube Music</string>
-    <string name="spotify_import_description_local">วางลิงก์เพลย์ลิสต์สาธารณะ เพลงจะถูกจับคู่บน YouTube Music และบันทึกไว้ในเครื่องนี้</string>
-    <string name="spotify_import_done">นำเข้า ‘%1$s’ แล้ว</string>
     <string name="spotify_import_empty_playlist">ไม่มีเพลงในเพลย์ลิสต์นี้</string>
-    <string name="spotify_import_failed">นำเข้าเพลย์ลิสต์ไม่สำเร็จ: %1$s</string>
-    <string name="spotify_import_fetching">กำลังอ่านเพลย์ลิสต์ Spotify…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">นี่ไม่ใช่ลิงก์เพลย์ลิสต์ของ Spotify</string>
-    <string name="spotify_import_local_fallback">สร้างบน YouTube Music ไม่สำเร็จ จึงบันทึก ‘%1$s’ ไว้ในเครื่องนี้แทน</string>
-    <string name="spotify_import_matching">กำลังจับคู่เพลง %1$d จาก %2$d</string>
-    <string name="spotify_import_none">ไม่พบเพลงเหล่านั้นบน YouTube Music</string>
-    <string name="spotify_import_title">นำเข้าเพลย์ลิสต์จาก Spotify</string>
-    <string name="spotify_import_unmatched">ไม่พบเพลง %1$d เพลงบน YouTube Music</string>
     <string name="spotify_library_subtitle">เพลย์ลิสต์ Spotify ของคุณ</string>
     <string name="spotify_sign_in">ลงชื่อเข้าใช้ด้วย Spotify</string>
-    <string name="spotify_use_spdc_token">ใช้โทเค็น sp_dc</string>
-    <string name="spotify_track_unavailable">หาเพลงนั้นบน YouTube Music ไม่พบ</string>
     <string name="artist_signatures">ลายเซ็นศิลปิน</string>
     <string name="artist_signatures_subtitle">แสดงลายเซ็นลายมือเมื่อ Apple Music ไม่มีโลโก้ชื่อเรื่อง</string>
     <string name="artist_signatures_url">URL API ลายเซ็น</string>
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">ยังไม่ได้กำหนดค่า — แตะเพื่อตั้งค่า URL API</string>
     <string name="artist_signatures_test_failed">ไม่สามารถเข้าถึง API ที่ URL นี้ได้</string>
-    <string name="search_source_addons">แอดออน</string>
-    <string name="search_addons_none">ยังไม่ได้เปิดใช้แอดออน เพิ่มได้ที่ การตั้งค่า → แหล่งที่มา</string>
     <string name="app_icon">ไอคอนแอป</string>
     <string name="app_icon_default">ค่าเริ่มต้น</string>
     <string name="show_queue_history">แสดงประวัติคิว</string>
@@ -1347,9 +1284,9 @@
     <string name="onboarding_name_hint">ชื่อของคุณ</string>
     <string name="onboarding_name_footer">เพื่อน ๆ จะเห็นชื่อนี้เมื่อคุณฟังด้วยกัน คุณเปลี่ยนได้ภายหลังในการตั้งค่า</string>
     <string name="onboarding_next">ถัดไป</string>
-    <string name="onboarding_connect_title">เชื่อมต่อบัญชี YouTube ของคุณ</string>
+    <string name="onboarding_connect_title">Connect your Spotify account</string>
     <string name="onboarding_connect_body">นำคลัง เพลย์ลิสต์ และมิกซ์ของคุณมาด้วย แล้วเริ่มปาร์ตี้ฟังด้วยกันกับเพื่อน ๆ</string>
-    <string name="onboarding_sign_in_google">ลงชื่อเข้าใช้ด้วย Google</string>
+    <string name="onboarding_sign_in_google">Sign in with Spotify</string>
     <string name="onboarding_skip_sign_in">ข้ามการลงชื่อเข้าใช้</string>
     <string name="onboarding_back">กลับ</string>
     <string name="wear_os_section">BitChord สำหรับ Wear OS</string>
@@ -1412,12 +1349,12 @@
     <string name="glass_performance">ประสิทธิภาพกระจกที่ดีขึ้น</string>
     <string name="remove_from_history">นำออกจากประวัติ</string>
     <string name="remove_from_history_failed">นำออกจากประวัติไม่ได้</string>
-    <string name="addon_blocked_title">เล่นเพลงนี้ไม่ได้</string>
-    <string name="addon_blocked_quality">คุณภาพเสียงบน %1$s ตั้งไว้ที่ %2$s เพลงจาก %3$s เล่นได้เฉพาะแบบไม่สูญเสียคุณภาพ — เปลี่ยนได้ที่ การตั้งค่า → คุณภาพเสียง เพื่อเล่นเพลงนี้</string>
-    <string name="addon_blocked_watch">เพลงกำลังเล่นผ่านนาฬิกาของคุณ ซึ่งจำกัดเสียงให้ต่ำกว่าแบบไม่สูญเสียคุณภาพ เพลงจาก %1$s จะเล่นได้อีกครั้งเมื่อโทรศัพท์กลับมาเล่นเพลง</string>
-    <string name="download_addon_left_out_title">กำลังดาวน์โหลดโดยไม่ใช้ %1$s</string>
-    <string name="download_addon_not_allowed">%1$s ไม่อนุญาตให้ดาวน์โหลด เพลงของคุณจึงถูกบันทึกจากแหล่งอื่นแทน</string>
-    <string name="download_addon_needs_lossless_output">%1$s ให้บริการเพลงเฉพาะเมื่อเชื่อมต่อหูฟังแบบมีสาย USB หรือระดับ LDAC เท่านั้น การดาวน์โหลดจะข้ามไปจนกว่าจะเชื่อมต่อ เพลงของคุณจึงถูกบันทึกจากแหล่งอื่นแทน</string>
+    <string name="addon_blocked_title">Source blocked</string>
+    <string name="addon_blocked_quality">This quality is blocked for the source</string>
+    <string name="addon_blocked_watch">Watch on the source</string>
+    <string name="download_addon_left_out_title">This source is left out of downloads</string>
+    <string name="download_addon_not_allowed">Downloads are not allowed for this source</string>
+    <string name="download_addon_needs_lossless_output">This source needs a lossless output to be downloaded</string>
     <string name="show_listen_together_button">แสดงปุ่มฟังด้วยกัน</string>
     <string name="show_listen_together_button_subtitle">เมื่อปิด เครื่องเล่นจะแสดงเฉพาะปุ่มเอาต์พุตเสียงระหว่างเนื้อเพลงกับคิว</string>
     <string name="font">ฟอนต์</string>
@@ -1461,8 +1398,8 @@
     <string name="show_total_duration_subtitle">แสดงความยาวเต็มของเพลงแทนเวลาที่เหลือ</string>
     <string name="sleep_timer_fade_out">ค่อยๆ ลดเสียงก่อนหยุดชั่วคราว</string>
     <string name="sleep_timer_fade_out_subtitle">ค่อยๆ ลดระดับเสียงในช่วง 30 วินาทีสุดท้าย</string>
-    <string name="disable_spotify_canvas">ปิดใช้ Spotify Canvas</string>
-    <string name="disable_spotify_canvas_subtitle">ไม่ใช้ Spotify Canvas เลย ภาพปกเคลื่อนไหวจะมาจากแหล่งอื่นแทน</string>
+    <string name="disable_spotify_canvas">Motion artwork</string>
+    <string name="disable_spotify_canvas_subtitle">Show animated artwork when available</string>
     <plurals name="queue_removed_count">
         <item quantity="other">นำออก %1$d เพลงแล้ว</item>
     </plurals>

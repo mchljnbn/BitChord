@@ -140,7 +140,7 @@
     <string name="downloaded">Heruntergeladen</string>
     <string name="explore">Entdecken</string>
     <string name="library">Bibliothek</string>
-    <string name="library_sign_in_description">Melde dich mit deinem Google-Konto an, um deine gelikten Songs, Playlists und den YouTube-Music-Verlauf zu sehen.</string>
+    <string name="library_sign_in_description">Sign in with Spotify to see your library here.</string>
     <string name="new_playlist">Neue Playlist</string>
     <string name="on_device">Auf dem Gerät</string>
     <string name="personalized_recommendations">Erhalte personalisierte Empfehlungen</string>
@@ -154,9 +154,9 @@
     <string name="recent_searches">Letzte Suchanfragen</string>
     <string name="replay_subtitle">Deine meistgehörten Songs, Künstler, Alben und Genres</string>
     <string name="retry">Erneut versuchen</string>
-    <string name="saved_to_youtube_music">In YouTube Music gespeichert</string>
+    <string name="saved_to_youtube_music">Saved to your Spotify library</string>
     <string name="search">Suchen</string>
-    <string name="search_empty">Durchsuche Millionen Songs auf YouTube Music.</string>
+    <string name="search_empty">Search millions of songs on Spotify.</string>
     <string name="search_hint">Künstler, Songs, Songtexte und mehr</string>
     <string name="selected">Ausgewählt</string>
     <string name="share">Teilen</string>
@@ -175,20 +175,20 @@
     <string name="shelf_new_releases">Neuerscheinungen</string>
     <string name="shelf_quick_picks">Schnellauswahl</string>
     <string name="shelf_recents">Zuletzt gehört</string>
-    <string name="shelf_recommended_music_videos">Empfohlene Musikvideos</string>
-    <string name="shelf_shorts">Shorts</string>
+    <string name="shelf_recommended_music_videos">Recommended videos</string>
+    <string name="shelf_shorts">Short clips</string>
     <string name="shelf_similar_to">Ähnlich wie %1$s</string>
     <string name="shelf_single">Single</string>
     <string name="shelf_song_item">Titel</string>
-    <string name="shelf_top_music_videos">Top-Musikvideos</string>
+    <string name="shelf_top_music_videos">Top videos</string>
     <string name="shelf_top_tunes_right_now">Angesagte Titel</string>
-    <string name="shelf_trending">Trends</string>
+    <string name="shelf_trending">Trending</string>
     <string name="shelf_trending_community_playlists">Beliebte Community-Playlists</string>
-    <string name="shelf_youtube_charts">YouTube-Charts</string>
+    <string name="shelf_youtube_charts">Spotify charts</string>
     <string name="show_all">Alle anzeigen</string>
     <string name="sign_in">Anmelden</string>
-    <string name="sign_in_youtube_music">Bei YouTube Music anmelden</string>
-    <string name="subscriptions">Abos</string>
+    <string name="sign_in_youtube_music">Sign in to Spotify</string>
+    <string name="subscriptions">Followed artists</string>
     <string name="your_replay">Dein Replay</string>
     <string name="your_listening_experience">Dein Hörerlebnis</string>
     <string name="default_replay_holder">BitChord-Hörer</string>
@@ -208,5 +208,5 @@
     <string name="queue_selection_remove">Entfernen</string>
     <string name="queue_add_all_to_playlist">Alle zur Playlist hinzufügen</string>
     <string name="mixes_yours">Deine Mixe</string>
-    <string name="mixes_none">Noch keine Mixe. Hör weiter Musik, dann erstellt YouTube Music welche für dich.</string>
+    <string name="mixes_none">No mixes yet. Play some music to build your mixes.</string>
 </resources>

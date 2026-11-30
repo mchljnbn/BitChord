@@ -62,7 +62,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * YouTube Music's "Mixed for you" cards, laid out the way Apple Music lays out
+ * Spotify's "Mixed for you" cards, laid out the way Apple Music lays out
  * its stations rather than as the web player's one undivided grid.
  *
  * The page is a single flat list of mixes, and it sorts itself into three kinds
@@ -392,7 +392,7 @@ internal class MixSections(
  *   2" — are gathered under the name in front of them, in the order the page
  *   first names each mood; the heading is worked out from the shown titles
  *   (see [moodHeading]).
- * - Everything else is the listener's own: the My Mixes, which YouTube titles
+ * - Everything else is the listener's own: the My Mixes, which Spotify titles
  *   by what they sound like ("Modern Punjabi Beats") rather than by number.
  */
 internal fun groupMixes(mixes: List<KeyedMix>): MixSections {

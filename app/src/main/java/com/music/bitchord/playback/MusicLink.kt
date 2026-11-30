@@ -4,16 +4,25 @@ import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
+import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** What an intent from outside the app turned out to be asking for. */
 sealed interface LinkRequest {
-    /** A song, by video id — `watch?v=`, a `youtu.be` short link, a Short. */
+    /**
+     * A Spotify track, addressed by the same `spotify:track:<id>` key a row in
+     * BitChord's queue carries. A web link's bare id is rewritten to that key
+     * here so the composition never has to know which shape arrived.
+     */
     data class Track(val videoId: String) : LinkRequest
 
-    /** An album, playlist or artist page, by browse id. */
+    /** An album, playlist or artist page, by its Spotify browse id. */
     data class Page(val browseId: String) : LinkRequest
 
     /**
@@ -107,70 +116,83 @@ object MusicLink {
     }
 
     /**
-     * What a YouTube or YouTube Music URL points at, or null for one this app
-     * has nothing to show for.
+     * What a Spotify web URL points at, or null for one this app has nothing
+     * to show for.
      *
-     * Deliberately forgiving about the host: `music.youtube.com`,
-     * `www.youtube.com`, `m.youtube.com` and `youtu.be` all address the same
-     * catalogue with the same ids, and a link is just as likely to arrive
-     * through a share sheet — where the manifest's host list never applies —
-     * as through the browser.
+     * Only `open.spotify.com` is claimed in the manifest. A `spotify.link`
+     * short URL is deliberately not resolved here: its destination is only
+     * known after a redirect, and guessing would name the wrong row.
      */
     fun parse(uri: Uri): LinkRequest? {
         val host = uri.host?.lowercase()?.removePrefix("www.") ?: return null
+        if (host != "open.spotify.com" && host != "spotify.com") return null
         val segments = uri.pathSegments.orEmpty()
-        if (host == "youtu.be") {
-            return segments.firstOrNull()?.let(::track)
-        }
-        if (host != "youtube.com" && host != "music.youtube.com" && host != "m.youtube.com") {
-            return null
-        }
-        val list = uri.getQueryParameter("list")?.trim().orEmpty()
         return when (segments.firstOrNull()) {
-            // A watch link often carries the playlist it was opened from as
-            // well. The video is what was tapped, so it wins; the list only
-            // stands in when the link names no video at all, which is how YT
-            // Music writes "play this album" links.
-            "watch" -> uri.getQueryParameter("v")?.let(::track) ?: playlist(list)
-            "playlist" -> playlist(list)
-            // A Short and an embed are both a bare id in the path.
-            "shorts", "embed", "v" -> segments.getOrNull(1)?.let(::track)
-            // `channel/UC…` is an artist; `browse/MPREb…` is a release. Both
-            // are browse ids already, so neither needs rewriting.
-            "channel", "browse" -> segments.getOrNull(1)?.takeIf { it.isNotBlank() }
-                ?.let(LinkRequest::Page)
-            "search" -> uri.getQueryParameter("q")?.trim()?.takeIf { it.isNotEmpty() }
-                ?.let { LinkRequest.Search(it, play = false) }
-            // A link to nothing in particular — music.youtube.com itself, an
-            // account page. Opening the app on its own tab is the right answer,
-            // and that has already happened by the time this is read.
-            else -> list.takeIf { it.isNotEmpty() }?.let { playlist(it) }
+            "track" -> segments.getOrNull(1)?.let(::cleanId)?.let(::track)
+            "album" -> segments.getOrNull(1)?.let(::cleanId)
+                ?.let { LinkRequest.Page(SPOTIFY_ALBUM_PREFIX + it) }
+            "playlist" -> segments.getOrNull(1)?.let(::cleanId)
+                ?.let { LinkRequest.Page(SPOTIFY_PAGE_PREFIX + it) }
+            "artist" -> segments.getOrNull(1)?.let(::cleanId)
+                ?.let { LinkRequest.Page(SPOTIFY_ARTIST_PREFIX + it) }
+            else -> null
         }
     }
 
-    private fun track(videoId: String): LinkRequest.Track? =
-        videoId.trim().takeIf { it.isNotEmpty() }?.let(LinkRequest::Track)
+    private fun cleanId(id: String): String? = id.trim().takeIf { it.isNotEmpty() }
 
-    /**
-     * A playlist id as the browse id its page is fetched under.
-     *
-     * `VL` is the prefix every playlist browse carries — an album's
-     * `OLAK5uy_…` share id included, which is the shape a "share this album"
-     * link out of YT Music actually has.
-     */
-    private fun playlist(listId: String): LinkRequest.Page? {
-        if (listId.isEmpty()) return null
-        return LinkRequest.Page(if (listId.startsWith("VL")) listId else "VL$listId")
-    }
+    private fun track(id: String): LinkRequest.Track? =
+        cleanId(id)?.let { LinkRequest.Track(SPOTIFY_TRACK_PREFIX + it) }
 
-    /**
-     * The first http(s) URL in shared text.
-     *
-     * Share sheets rarely send the bare link: YT Music sends the song's title
-     * and a newline before it, other apps wrap it in a sentence.
-     */
-    private fun firstUrl(text: String): String? =
-        URL_IN_TEXT.find(text)?.value
+    /** The first http(s) URL in shared text; share sheets rarely send a bare link. */
+    private fun firstUrl(text: String): String? = URL_IN_TEXT.find(text)?.value
 
     private val URL_IN_TEXT = Regex("""https?://\S+""")
+}
+
+/** Public Spotify web URLs built from the ids already carried by BitChord rows. */
+object SpotifyLinks {
+
+    private const val BASE = "https://open.spotify.com"
+
+    /** The web URL for a row id, or null when the row has no Spotify id. */
+    fun url(id: String): String? = when {
+        id.startsWith(SPOTIFY_TRACK_PREFIX) -> "$BASE/track/${id.removePrefix(SPOTIFY_TRACK_PREFIX)}"
+        id.startsWith(SPOTIFY_ALBUM_PREFIX) -> "$BASE/album/${id.removePrefix(SPOTIFY_ALBUM_PREFIX)}"
+        id.startsWith(SPOTIFY_ARTIST_PREFIX) -> "$BASE/artist/${id.removePrefix(SPOTIFY_ARTIST_PREFIX)}"
+        id.startsWith(SPOTIFY_PAGE_PREFIX) -> "$BASE/playlist/${id.removePrefix(SPOTIFY_PAGE_PREFIX)}"
+        else -> null
+    }
+
+    /**
+     * Share text for a song: its own page when Spotify knows the id, otherwise
+     * a public Spotify search for the title and artist. Nothing about a row is
+     * ever turned into a YouTube URL.
+     */
+    fun shareText(song: Song): String =
+        url(song.videoId) ?: searchUrl(listOf(song.title, song.artist)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { "Spotify" })
+
+    fun searchUrl(query: String): String = "$BASE/search/${Uri.encode(query)}"
+}
+
+/**
+ * A request from Android Auto's "sign in" browse item for the phone app to
+ * open the Spotify sign-in screen. PlaybackService raises it; MainActivity
+ * shows the same [SpotifyLoginScreen][com.music.bitchord.auth.SpotifyLoginScreen]
+ * the account pages use, so there is one login callback in the app.
+ */
+object SpotifyLoginLink {
+    private val _pending = MutableStateFlow(false)
+    val pending: StateFlow<Boolean> = _pending.asStateFlow()
+
+    fun request() {
+        _pending.value = true
+    }
+
+    fun handled() {
+        _pending.value = false
+    }
 }

@@ -22,6 +22,12 @@ import io.ktor.serialization.kotlinx.json.json
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaylistMove
 import com.music.bitchord.data.model.PlaylistPrivacy
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1198,6 +1204,27 @@ object Innertube {
 
     // ---- Request plumbing ---------------------------------------------------
 
+    /**
+     * Refuses to send a YouTube Music request carrying a Spotify catalogue id.
+     *
+     * A row's [com.music.bitchord.data.model.Song.videoId] is the one key the
+     * whole app passes around, so a caller that forgot to check the source can
+     * put `spotify:track:...` straight into a `videoId` body field. That is a
+     * request Google cannot answer and Spotify never sees; failing it here,
+     * before the socket, keeps the two catalogues from being mixed.
+     */
+    private fun rejectSpotifyIds(body: JsonObject) {
+        val encoded = body.toString()
+        check(
+            !encoded.contains(SPOTIFY_TRACK_PREFIX) &&
+                !encoded.contains(SPOTIFY_ALBUM_PREFIX) &&
+                !encoded.contains(SPOTIFY_ARTIST_PREFIX) &&
+                !encoded.contains(SPOTIFY_PAGE_PREFIX) &&
+                !encoded.contains(SPOTIFY_PENDING_PREFIX) &&
+                !encoded.contains(SPOTIFY_MISSING_PREFIX),
+        ) { "Spotify ids cannot be sent to YouTube Music" }
+    }
+
     private suspend fun postMusic(
         endpoint: String,
         query: Map<String, String> = emptyMap(),
@@ -1240,30 +1267,30 @@ object Innertube {
                     pageIdFor(session)?.let { header("X-Goog-PageId", it) }
                     sapisidFrom(c)?.let { header("Authorization", sapisidHash(it)) }
                 }
-                setBody(
-                    buildJsonObject {
-                        putJsonObject("context") {
-                            putJsonObject("client") {
-                                put("clientName", "WEB_REMIX")
-                                put("clientVersion", clientVersion)
-                                put("hl", hl)
-                                region?.let { put("gl", it) }
-                                visitorData?.let { put("visitorData", it) }
-                            }
-                            putJsonObject("user") {
-                                put("lockedSafetyMode", false)
-                                // Only ever a value read back from a shell that
-                                // said it was signed in: Google answers an
-                                // `onBehalfOfUser` it cannot tie to the cookie
-                                // with 401, so a guess here would take the
-                                // whole app down rather than just history.
-                                dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
-                            }
-                            putJsonObject("request") { put("useSsl", true) }
+                val body = buildJsonObject {
+                    putJsonObject("context") {
+                        putJsonObject("client") {
+                            put("clientName", "WEB_REMIX")
+                            put("clientVersion", clientVersion)
+                            put("hl", hl)
+                            region?.let { put("gl", it) }
+                            visitorData?.let { put("visitorData", it) }
                         }
-                        bodyExtras()
-                    },
-                )
+                        putJsonObject("user") {
+                            put("lockedSafetyMode", false)
+                            // Only ever a value read back from a shell that
+                            // said it was signed in: Google answers an
+                            // `onBehalfOfUser` it cannot tie to the cookie
+                            // with 401, so a guess here would take the
+                            // whole app down rather than just history.
+                            dataSyncIdFor(session)?.let { put("onBehalfOfUser", it) }
+                        }
+                        putJsonObject("request") { put("useSsl", true) }
+                    }
+                    bodyExtras()
+                }
+                rejectSpotifyIds(body)
+                setBody(body)
             }.body<JsonObject>()
         }
 
@@ -1304,25 +1331,25 @@ object Innertube {
                 parameter("hl", currentLanguage)
                 visitorData?.let { header("X-Goog-Visitor-Id", it) }
                 // No Cookie / Authorization headers — anonymous request.
-                setBody(
-                    buildJsonObject {
-                        putJsonObject("context") {
-                            putJsonObject("client") {
-                                put("clientName", clientName)
-                                put("clientVersion", clientVersion)
-                                put("hl", currentLanguage)
-                                region?.let { put("gl", it) }
-                                visitorData?.let { put("visitorData", it) }
-                            }
-                            putJsonObject("user") {
-                                put("lockedSafetyMode", false)
-                                // No onBehalfOfUser — no account context.
-                            }
-                            putJsonObject("request") { put("useSsl", true) }
+                val body = buildJsonObject {
+                    putJsonObject("context") {
+                        putJsonObject("client") {
+                            put("clientName", clientName)
+                            put("clientVersion", clientVersion)
+                            put("hl", currentLanguage)
+                            region?.let { put("gl", it) }
+                            visitorData?.let { put("visitorData", it) }
                         }
-                        bodyExtras()
-                    },
-                )
+                        putJsonObject("user") {
+                            put("lockedSafetyMode", false)
+                            // No onBehalfOfUser — no account context.
+                        }
+                        putJsonObject("request") { put("useSsl", true) }
+                    }
+                    bodyExtras()
+                }
+                rejectSpotifyIds(body)
+                setBody(body)
             }.body<JsonObject>()
         }
     }

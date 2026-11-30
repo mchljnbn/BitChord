@@ -409,7 +409,7 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
 }
 
 /**
- * Name and visibility, and nothing else. YouTube also takes a description,
+ * Name and visibility, and nothing else. Spotify also takes a description,
  * which nobody fills in from a phone at the moment of saving a song.
  */
 @Composable

@@ -3,8 +3,14 @@ package com.music.bitchord.data.sources
 import android.net.Uri
 import android.util.Log
 import com.music.bitchord.data.TrackLog
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.playback.StreamContainer
@@ -42,6 +48,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 object SourceResolver {
 
     private const val TAG = "BitChord"
+
+    /**
+     * Spotify ids belong to SpotifyPlayer, not to this stream ladder. The
+     * check is central so a caller that hands one to a source in error gets a
+     * refusal instead of a nonsense search or a YouTube video lookup.
+     */
+    private fun isSpotifyId(id: String): Boolean =
+        id.startsWith(SPOTIFY_TRACK_PREFIX) ||
+            id.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+            id.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+            id.startsWith(SPOTIFY_PAGE_PREFIX) ||
+            id.startsWith(SPOTIFY_PENDING_PREFIX) ||
+            id.startsWith(SPOTIFY_MISSING_PREFIX)
 
     /**
      * What to ask a source for, right now, from the connection's ceiling alone
@@ -106,6 +125,9 @@ object SourceResolver {
      * @return the stream, or null when nothing enabled could serve the track.
      */
     suspend fun resolve(uri: Uri): SourceStream? {
+        if (isSpotifyId(uri.toString()) ||
+            uri.getQueryParameter("t")?.let(::isSpotifyId) == true
+        ) return null
         val configId = uri.getQueryParameter("s") ?: return null
         val trackId = uri.getQueryParameter("t") ?: return null
         return resolve(
@@ -162,6 +184,7 @@ object SourceResolver {
         sourceQuality: String?,
         request: StreamRequest = requestForDownload(),
     ): SourceStream? {
+        if (isSpotifyId(configId) || isSpotifyId(trackId)) return null
         val source = SourceRegistry.activeForDownload().firstOrNull { it.configId == configId } ?: return null
         return attempt(source) {
             if (source is AddonSource) {
@@ -200,6 +223,7 @@ object SourceResolver {
         target: TrackMatcher.Target,
         pickedMix: String? = null,
     ): SourceStream? {
+        if (isSpotifyId(configId) || isSpotifyId(trackId)) return null
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
         // A pin identifies where the row originally came from; it does not
@@ -353,7 +377,11 @@ object SourceResolver {
         target: TrackMatcher.Target,
         lengthOf: (suspend () -> Int?)? = null,
     ): SourceStream? = coroutineScope {
-        if (target.title.isBlank() || target.isVideo) return@coroutineScope null
+        // No id rides on a Target; callers guard the row. This catches the one
+        // leak that can still arrive here — a catalogue id used as a title.
+        if (isSpotifyId(target.title) || target.title.isBlank() || target.isVideo) {
+            return@coroutineScope null
+        }
         val addons = directAddons()
         if (addons.isEmpty()) return@coroutineScope null
         // Never allowed to fail: a child of this scope that throws takes the
@@ -404,7 +432,7 @@ object SourceResolver {
      * YouTube video id, so it first finds the matching YouTube Music row.
      */
     suspend fun youtubeFallback(target: TrackMatcher.Target): SourceStream? {
-        if (target.title.isBlank() || target.isVideo) return null
+        if (isSpotifyId(target.title) || target.title.isBlank() || target.isVideo) return null
         val youtube = SourceRegistry.activeForPlayback()
             .firstOrNull { it.kind == SourceKind.YOUTUBE }
             ?: return null
@@ -445,7 +473,7 @@ object SourceResolver {
      * been pinned, so the ordinary resolve at playback time is untouched.
      */
     suspend fun prefetchSubstitute(target: TrackMatcher.Target): SourceStream? {
-        if (target.title.isBlank() || target.isVideo) return null
+        if (isSpotifyId(target.title) || target.title.isBlank() || target.isVideo) return null
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val quick = rankedAbove(youtube.configId, active).filter { it.kind.worthPrefetching }
@@ -514,7 +542,9 @@ object SourceResolver {
         playing: StreamFormat? = null,
         servedBy: String? = null,
     ): SourceStream? {
-        if (target.title.isBlank() || target.durationSec == null || target.isVideo) return null
+        if (isSpotifyId(target.title) || target.title.isBlank() ||
+            target.durationSec == null || target.isVideo
+        ) return null
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
@@ -667,6 +697,7 @@ object SourceResolver {
         keep: suspend (SourceStream) -> SourceStream? = { it },
         budgetMs: Long? = null,
     ): SourceStream? = coroutineScope {
+        if (isSpotifyId(target.title)) return@coroutineScope null
         val until = budgetMs?.let { System.nanoTime() + it * 1_000_000 }
         if (target.title.isBlank()) return@coroutineScope null
         val wantsLossless = when (request) {

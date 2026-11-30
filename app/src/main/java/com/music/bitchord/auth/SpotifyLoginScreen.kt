@@ -1,57 +1,45 @@
 package com.music.bitchord.auth
 
-import android.annotation.SuppressLint
+import android.content.Intent
 import android.net.Uri
-import android.view.View
-import android.view.ViewGroup
 import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
-import com.music.bitchord.data.web.QuietWebChromeClient
-
-private const val LOGIN_URL =
-    "https://accounts.spotify.com/login?continue=https%3A%2F%2Fopen.spotify.com%2F"
-
-private val SPOTIFY_COOKIE_URLS = listOf(
-    "https://open.spotify.com",
-    "https://accounts.spotify.com",
-    "https://www.spotify.com",
-    "https://spotify.com",
-)
-
-private val LOGIN_HOST_SUFFIXES = listOf(
-    "spotify.com", "scdn.co", "google.com", "gstatic.com", "facebook.com", "apple.com",
-)
-
-private fun hostMatches(uri: Uri?, suffixes: List<String>): Boolean {
-    if (uri?.scheme != "https") return false
-    val host = uri.host?.lowercase() ?: return false
-    return suffixes.any { host == it || host.endsWith(".$it") }
-}
-
-private fun isLoginHost(uri: Uri?) = hostMatches(uri, LOGIN_HOST_SUFFIXES)
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 
 /**
- * Signs the login WebView out of Spotify. Disconnecting only forgot the
- * stored cookie, and the WebView's own jar would have signed the next
- * "Sign in" straight back in. Only Spotify's cookies go — the same jar holds
- * the YouTube Music sign-in.
+ * Signs any old Spotify web session out of the WebView jar.
+ *
+ * The old `sp_dc` login is gone, but the cookie jar outlives an app update.
+ * Clearing only Spotify's cookies keeps the device's Google account (Drive
+ * backup) and Discord sessions intact.
  */
 fun clearSpotifyWebSession() {
     val cookies = CookieManager.getInstance()
-    for (url in SPOTIFY_COOKIE_URLS) {
+    val urls = listOf(
+        "https://open.spotify.com",
+        "https://accounts.spotify.com",
+        "https://www.spotify.com",
+        "https://spotify.com",
+    )
+    for (url in urls) {
         val names = cookies.getCookie(url)?.split(";")
             ?.map { it.substringBefore("=").trim() }
             ?.filter { it.isNotEmpty() }
@@ -63,90 +51,81 @@ fun clearSpotifyWebSession() {
         }
     }
     cookies.flush()
-    // Spotify's player also keeps session data in WebStorage. Expiring the
-    // cookies alone leaves that behind for the next account on a shared device.
     runCatching {
         val storage = WebStorage.getInstance()
-        SPOTIFY_COOKIE_URLS.forEach { storage.deleteOrigin(it) }
+        urls.forEach(storage::deleteOrigin)
     }
 }
 
 /**
- * In-app Spotify sign-in. Lets the real accounts.spotify.com page handle the
- * login, then hands the `sp_dc` cookie to [onConnected] once the page lands on
- * open.spotify.com.
+ * Spotify sign-in for this fork.
  *
- * Must be hosted as a root overlay, like [DiscordLoginScreen], never inside the
- * page content: that subtree is the `hazeSource` and the glass backdrop, both of
- * which record it into a layer and draw it a second time. A WebView drawn twice
- * flickers, drops parts of the page, and on some devices takes the app down in
- * Chromium's draw functor.
+ * The flow is Authorization Code + PKCE in the system browser. There is no
+ * embedded WebView here any more: a WebView cannot offer the user's saved
+ * passwords or passkeys, and Spotify's own sign-in pages are explicitly not
+ * something a third party should be drawing inside its own chrome. The screen
+ * is deliberately plain — it uses BitChord's own colours and type, no
+ * Square-style setup card — and disappears once the account is connected.
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun SpotifyLoginScreen(
-    onConnected: (String) -> Unit,
+    onConnected: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var canGoBack by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val state by SpotifySession.state.collectAsState()
+    val problem = SpotifySession.setupProblem()
 
-    AndroidView(
-        modifier = modifier.fillMaxSize(),
-        factory = { context ->
-            WebView(context).apply {
-                // MATCH_PARENT, not the WRAP_CONTENT Compose hands a bare view:
-                // see DiscordLoginScreen — a zero layout viewport collapses
-                // any page sized off `height: 100%`, and Spotify's is.
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
+    LaunchedEffect(Unit) {
+        val url = SpotifySession.beginLogin().getOrNull() ?: return@LaunchedEffect
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+
+    LaunchedEffect(state) {
+        if (state is SpotifySession.State.SignedIn) onConnected()
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (val current = state) {
+            is SpotifySession.State.Error -> {
+                Text(
+                    text = current.message,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                    textAlign = TextAlign.Center,
                 )
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                // The device's own mobile Chrome, minus the WebView markers. A
-                // desktop user agent served the desktop layout scaled into a
-                // phone, where part of the page fell off screen.
-                settings.userAgentString = browserUserAgent(settings.userAgentString)
-                setBackgroundColor(0xFF121212.toInt())
-                CookieManager.getInstance().setAcceptCookie(true)
-                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-
-                webChromeClient = QuietWebChromeClient()
-                var sent = false
-                webViewClient = object : WebViewClient() {
-                    // Spotify's own pages and the identity providers its sign-in
-                    // hands off to; anything else is not part of logging in.
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest,
-                    ): Boolean = !isLoginHost(request.url)
-
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        canGoBack = view.canGoBack()
-                        if (sent || url?.startsWith("https://open.spotify.com") != true) return
-                        val raw = CookieManager.getInstance().getCookie("https://open.spotify.com") ?: return
-                        val token = raw.split(";")
-                            .map { it.trim() }
-                            .firstOrNull { it.startsWith("sp_dc=") }
-                            ?.substringAfter("=")
-                            ?.takeIf { it.isNotBlank() }
-                            ?: return
-                        sent = true
-                        // Hide before handing over, so the web player this
-                        // landed on doesn't flash up as the overlay tears down.
-                        view.visibility = View.GONE
-                        onConnected(token)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = {
+                    SpotifySession.cancelLogin()
+                    val url = SpotifySession.beginLogin().getOrNull() ?: return@Button
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
                     }
+                }) {
+                    Text("Try again")
                 }
-                webView = this
-                loadUrl(LOGIN_URL)
             }
-        },
-        onRelease = { it.destroy() },
-    )
-
-    BackHandler(enabled = canGoBack) {
-        webView?.goBack()
+            else -> {
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = problem ?: "Continue in your browser to sign in to Spotify.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }

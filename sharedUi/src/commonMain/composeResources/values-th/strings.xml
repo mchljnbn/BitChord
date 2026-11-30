@@ -140,7 +140,7 @@
     <string name="downloaded">ดาวน์โหลดแล้ว</string>
     <string name="explore">สำรวจ</string>
     <string name="library">คลังเพลง</string>
-    <string name="library_sign_in_description">ลงชื่อเข้าใช้บัญชี Google เพื่อดูเพลงที่ถูกใจ เพลย์ลิสต์ และประวัติ YouTube Music ของคุณ</string>
+    <string name="library_sign_in_description">Sign in with Spotify to see your library here.</string>
     <string name="new_playlist">เพลย์ลิสต์ใหม่</string>
     <string name="on_device">ในอุปกรณ์</string>
     <string name="personalized_recommendations">รับคำแนะนำที่ปรับให้เหมาะกับคุณ</string>
@@ -154,9 +154,9 @@
     <string name="recent_searches">การค้นหาล่าสุด</string>
     <string name="replay_subtitle">เพลง ศิลปิน อัลบั้ม และแนวเพลงยอดนิยมของคุณ</string>
     <string name="retry">ลองใหม่</string>
-    <string name="saved_to_youtube_music">บันทึกลง YouTube Music แล้ว</string>
+    <string name="saved_to_youtube_music">Saved to your Spotify library</string>
     <string name="search">ค้นหา</string>
-    <string name="search_empty">ค้นหาเพลงหลายล้านเพลงบน YouTube Music</string>
+    <string name="search_empty">Search millions of songs on Spotify.</string>
     <string name="search_hint">ศิลปิน เพลง เนื้อเพลง และอื่น ๆ</string>
     <string name="selected">เลือกแล้ว</string>
     <string name="share">แชร์</string>
@@ -175,20 +175,20 @@
     <string name="shelf_new_releases">New releases</string>
     <string name="shelf_quick_picks">Quick picks</string>
     <string name="shelf_recents">Recents</string>
-    <string name="shelf_recommended_music_videos">Recommended music videos</string>
-    <string name="shelf_shorts">Shorts</string>
+    <string name="shelf_recommended_music_videos">Recommended videos</string>
+    <string name="shelf_shorts">Short clips</string>
     <string name="shelf_similar_to">Similar to %1$s</string>
     <string name="shelf_single">Single</string>
     <string name="shelf_song_item">Song</string>
-    <string name="shelf_top_music_videos">Top music videos</string>
+    <string name="shelf_top_music_videos">Top videos</string>
     <string name="shelf_top_tunes_right_now">Top tunes right now</string>
     <string name="shelf_trending">Trending</string>
     <string name="shelf_trending_community_playlists">Trending community playlists</string>
-    <string name="shelf_youtube_charts">YouTube Charts</string>
+    <string name="shelf_youtube_charts">Spotify charts</string>
     <string name="show_all">แสดงทั้งหมด</string>
     <string name="sign_in">ลงชื่อเข้าใช้</string>
-    <string name="sign_in_youtube_music">ลงชื่อเข้าใช้ YouTube Music</string>
-    <string name="subscriptions">Subscriptions</string>
+    <string name="sign_in_youtube_music">Sign in to Spotify</string>
+    <string name="subscriptions">Followed artists</string>
     <string name="your_replay">Replay ของคุณ</string>
     <string name="your_listening_experience">ประสบการณ์การฟังของคุณ</string>
     <string name="default_replay_holder">ผู้ฟัง BitChord</string>
@@ -208,5 +208,5 @@
     <string name="queue_selection_remove">นำออก</string>
     <string name="queue_add_all_to_playlist">เพิ่มทั้งหมดลงเพลย์ลิสต์</string>
     <string name="mixes_yours">มิกซ์ของคุณ</string>
-    <string name="mixes_none">ยังไม่มีมิกซ์ ฟังต่อไปแล้ว YouTube Music จะสร้างมิกซ์ให้คุณ</string>
+    <string name="mixes_none">No mixes yet. Play some music to build your mixes.</string>
 </resources>

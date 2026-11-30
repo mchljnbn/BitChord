@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.auth.SpotifySession
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.spotify_logo
 import com.music.bitchord.data.model.ShelfItem
@@ -42,7 +43,8 @@ fun libraryLinks(): List<LibraryLink> {
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
-    val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val spotifyState by SpotifySession.state.collectAsStateWithLifecycle()
+    val spotifyConnected = spotifyState is SpotifySession.State.SignedIn
     fun link(title: String, subtitle: String, browseId: String, icon: ImageVector = deviceFolderIcon(browseId) ?: Icons.Rounded.Cloud) = LibraryLink(
         item = ShelfItem(
             title = title,
@@ -65,7 +67,7 @@ fun libraryLinks(): List<LibraryLink> {
             "local:all",
         ),
         // Opt-in from Settings → Storage: what the song cache is holding from
-        // YouTube and JioSaavn. See [com.music.bitchord.playback.AudioCache.cachedSongs].
+        // your sources. See [com.music.bitchord.playback.AudioCache.cachedSongs].
         link(
             stringResource(R.string.cached_songs),
             stringResource(R.string.cached_songs_subtitle),
@@ -88,7 +90,7 @@ fun libraryLinks(): List<LibraryLink> {
             stringResource(R.string.spotify),
             stringResource(R.string.spotify_library_subtitle),
             SPOTIFY_BROWSE_ID,
-        ).takeIf { spotifyConnected.isNotBlank() }?.copy(logo = Res.drawable.spotify_logo),
+        ).takeIf { spotifyConnected }?.copy(logo = Res.drawable.spotify_logo),
     )
 }
 

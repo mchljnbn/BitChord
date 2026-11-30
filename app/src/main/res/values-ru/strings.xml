@@ -36,7 +36,6 @@
     <string name="on_device">На устройстве</string>
     <string name="playlists">Плейлисты</string>
     <string name="new_playlist">Новый плейлист</string>
-    <string name="saved_to_youtube_music">Сохранено в YouTube Music</string>
     <string name="sign_in">Войти</string>
     <string name="sign_out">Выйти</string>
     <string name="signed_in">Вход выполнен</string>
@@ -73,7 +72,6 @@
     <string name="artists">Исполнители</string>
     <string name="albums">Альбомы</string>
     <string name="no_album_metadata">Ни один из этих треков не указывает свой альбом.</string>
-    <string name="search_empty">Ищите миллионы песен на YouTube Music.</string>
     <string name="recent_searches">Недавние запросы</string>
     <string name="clear">Очистить</string>
     <string name="search_hint">Исполнители, песни, тексты и многое другое</string>
@@ -92,16 +90,12 @@
     <string name="source">Источники</string>
     <string name="lossless_audio">Аудио без потерь</string>
     <string name="prefer_lossless">Предпочитать без потерь</string>
-    <string name="lossless_source_subtitle">FLAC и ALAC прямо из источника</string>
     <string name="overridden">Переопределено</string>
-    <string name="add_module_source">Добавить источник-модуль</string>
     <string name="remove_source">Удалить этот источник</string>
     <string name="test">Проверить</string>
     <string name="testing">Проверка…</string>
     <string name="connected">Подключено</string>
     <string name="account_integrations">Аккаунт и интеграции</string>
-    <string name="youtube_premium_audio">Звук YouTube Premium</string>
-    <string name="youtube_premium_audio_subtitle">У меня есть Premium: воспроизводить Opus повышенного качества ~256 кбит/с вместо стандартных 160 кбит/с</string>
     <string name="account_scrobbling">Аккаунт и скробблинг</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Скробблинг</string>
@@ -129,13 +123,10 @@
     <string name="open_releases_page">Открыть страницу релизов</string>
     <string name="whats_new">Что нового</string>
     <string name="log_copied">Журнал скопирован · %1$d строк</string>
-    <string name="sign_in_youtube_music">Войти в YouTube Music</string>
     <string name="sign_in_discord">Войти в Discord</string>
     <string name="personalized_recommendations">Получайте персональные рекомендации</string>
     <string name="play_next">Следующим</string>
     <string name="queue">Очередь</string>
-    <string name="source_setup_required">Нажмите, чтобы завершить настройку</string>
-    <string name="source_unreachable">Сейчас недоступно · %1$s</string>
     <string name="checking">Проверка…</string>
     <string name="failed">Ошибка</string>
     <string name="widget_square_label">Сейчас играет 2×2</string>
@@ -306,7 +297,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Аккаунт Discord</string>
     <string name="discord_button_variables">{song_name}, {artist_name} и {album_name} заменяются данными текущего трека.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} и {album_name} заменяются данными трека. Первая кнопка открывает песню в YouTube Music, а вторая — этот проект.</string>
+    <string name="discord_buttons_footer">The first button opens the current track in Spotify.</string>
     <string name="discord_presence_footer">Карточка обновляется при изменении трека, позиции воспроизведения или его состояния. Она исчезает, когда воспроизведение останавливается.</string>
     <string name="discord_show_audio_quality">Показывать качество звука</string>
     <string name="discord_show_audio_quality_subtitle">Характеристики Hi-Res, lossless и Dolby в карточке статуса</string>
@@ -340,7 +331,7 @@
     <string name="wifi_only_download_refusal">Загрузки ограничены сетью Wi-Fi. Отключите это в настройках, чтобы использовать мобильные данные.</string>
     <string name="pinned_playlist_limit">Можно закрепить не более %1$d плейлистов</string>
     <string name="downloaded_playlist">Загруженный плейлист</string>
-    <string name="library_sign_in_description">Войдите в свой аккаунт Google, чтобы видеть понравившиеся песни, плейлисты и историю YouTube Music.</string>
+    <string name="library_sign_in_description">Sign in with Spotify to see your library here.</string>
     <string name="downloads_progress">Загрузки · %1$d%%</string>
     <string name="downloads_finished">Загрузки · завершено</string>
     <string name="downloading_progress">Загрузка · %1$d%%</string>
@@ -348,7 +339,6 @@
     <string name="saved_to_bitchord_folder">Сохранено в Музыка/BitChord</string>
     <string name="nothing_downloading">Ничего не загружается</string>
     <string name="nothing_to_explore">Сейчас нечего смотреть в обзоре</string>
-    <string name="no_youtube_music_results">Нет результатов из YouTube Music</string>
     <string name="library_empty">В библиотеке пока ничего нет</string>
     <string name="history_sign_in_required">Войдите, чтобы увидеть, что вы слушали</string>
     <string name="history_empty">Пока ничего не воспроизводилось</string>
@@ -356,7 +346,7 @@
     <string name="downloaded_playlist_empty">На этом устройстве не осталось ничего из этого плейлиста</string>
     <string name="no_local_audio_found">На этом устройстве не найдено аудиофайлов</string>
     <string name="no_internet_connection">Нет подключения к интернету</string>
-    <string name="youtube_request_rejected">YouTube Music отклонил запрос. Попробуйте войти снова.</string>
+    <string name="youtube_request_rejected">Spotify request was rejected. Sign in again.</string>
     <string name="something_went_wrong">Что-то пошло не так</string>
     <string name="unknown_artist">Неизвестный исполнитель</string>
     <plurals name="downloads_failed_count">
@@ -414,7 +404,7 @@
         <item quantity="few">Журнал скопирован · %1$d строки</item>
         <item quantity="many">Журнал скопирован · %1$d строк</item>
     </plurals>
-    <string name="integrate_spotify_canvas">Настроить Spotify Canvas</string>
+    <string name="integrate_spotify_canvas">Animated artwork sources</string>
     <string name="lastfm_login">Вход в Last.fm</string>
     <string name="lastfm_login_description">Войдите в свой аккаунт Last.fm, чтобы включить скробблинг.</string>
     <string name="lastfm_now_playing_subtitle">Обновляет Last.fm информацией о том, что вы сейчас слушаете</string>
@@ -461,7 +451,7 @@
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
-    <string name="saved_to_youtube_music_account">Сохранено в вашем аккаунте YouTube Music</string>
+    <string name="saved_to_youtube_music_account">Saved to your Spotify account</string>
     <string name="scrobble_delay">Задержка скробблинга</string>
     <string name="scrobble_delay_subtitle">Насколько далеко в песню скробблить</string>
     <string name="scrobble_timing">Время скробблинга</string>
@@ -481,27 +471,20 @@
     <string name="sleep_timer">Таймер сна</string>
     <string name="sleep_timer_custom">Свой</string>
     <string name="start_sleep_timer">Запустить таймер</string>
-    <string name="sources_no_lossless">Ни один включённый источник не может предоставить аудио без потерь. Добавьте пользовательский модуль, чтобы воспроизводить доступные файлы без потерь без перекодирования.</string>
-    <string name="sources_order_footer">Если у источника нет трека или он недоступен, BitChord пробует следующий. Источники выше YouTube могут заменить его запись, если предоставляют более качественную версию.</string>
-    <string name="sources_order_header">Источники, пробуются в этом порядке</string>
-    <string name="sources_quality_capped">Это соединение установлено ниже высокого качества, поэтому потоки перекодируются под это ограничение. На загрузки это не влияет.</string>
     <string name="jiosaavn_mismatch_warning">Может подобрать не ту версию песни. Включайте на свой страх и риск.</string>
     <string name="enable_jiosaavn">Включить JioSaavn?</string>
     <string name="enable_anyway">Всё равно включить</string>
-    <string name="sources_subtitle">Откуда поступает аудио и в каком порядке</string>
+    <string name="sources_subtitle">Local music and file sources</string>
     <string name="source_matching">Сопоставление источников</string>
     <string name="upgrade_length_slack">Допуск по длительности</string>
     <string name="upgrade_length_slack_subtitle">Максимальная разница в длительности для замещающего потока</string>
     <string name="upgrade_length_slack_footer">Больший допуск принимает больше совпадений из источников; меньший — строже. По умолчанию 5 секунды.</string>
     <string name="seconds_short">%1$d с</string>
-    <string name="spdc_token">Токен sp_dc</string>
     <string name="spotify_canvas_setup">Настроить Spotify</string>
-    <string name="spotify_canvas_setup_description">Чтобы использовать Spotify Canvas, укажите свой cookie sp_dc от Spotify.</string>
-    <string name="spotify_canvas_setup_steps">1. Войдите на open.spotify.com в браузере.\n2. Откройте инструменты разработчика, затем Application и Cookies.\n3. Скопируйте значение cookie sp_dc.\n4. Вставьте его ниже.</string>
     <string name="spotify_canvas_auto_hide">Автоскрытие элементов управления</string>
-    <string name="spotify_canvas_auto_hide_subtitle">Сворачивает половину плеера через 5 секунд, пока играет Spotify Canvas</string>
-    <string name="prioritize_spotify_canvas">Приоритет Spotify Canvas</string>
-    <string name="prioritize_spotify_canvas_subtitle">Пробовать Spotify раньше Apple Music и других источников анимированных обложек</string>
+    <string name="spotify_canvas_auto_hide_subtitle">Hide animated artwork when the animation finishes</string>
+    <string name="prioritize_spotify_canvas">Prioritize motion artwork</string>
+    <string name="prioritize_spotify_canvas_subtitle">Prefer animated artwork over static cover art</string>
     <string name="status">Статус</string>
     <string name="status_dialog_message">Что показывает ваш аккаунт, пока Presence активен.</string>
     <string name="status_dnd">Не беспокоить</string>
@@ -540,7 +523,7 @@
     <string name="lyrics_share_description">Выбранные строки на карточке вместе с обложкой.</string>
     <string name="lyrics_share_story">Преобразовать в сторис</string>
     <string name="lyrics_share_story_revert">Преобразовать в карточку</string>
-    <string name="lyrics_share_canvas">Canvas</string>
+    <string name="lyrics_share_canvas">Motion artwork</string>
     <string name="lyrics_share_video">Видео</string>
     <string name="lyrics_share_image">Изображение</string>
     <string name="lyrics_share_saving">Сохранение…</string>
@@ -695,8 +678,6 @@
     <string name="swipe_plays_next">Свайп песни ставит её следующей</string>
     <string name="swipe_adds_to_queue">Если отключено, свайп добавляет песню в конец очереди</string>
     <string name="import_backup_warning">Это заменит настройки и историю прослушивания на этом устройстве содержимым файла. Сначала экспортируйте текущие данные, если хотите их сохранить.</string>
-    <string name="youtube_music_account">Аккаунт YouTube Music</string>
-    <string name="tap_to_sign_in_google">Нажмите, чтобы войти через Google</string>
     <string name="export_succeeded">Экспортированы настройки и %1$s</string>
     <string name="export_failed">Ошибка экспорта: %1$s</string>
     <string name="import_succeeded">Импортировано %1$s из v%2$s</string>
@@ -735,7 +716,6 @@
     <string name="listen_together_create">Создать вечеринку</string>
     <string name="listen_together_create_subtitle">Получите код, чтобы поделиться с друзьями</string>
     <string name="listen_together_create_footer">Вы получите код из шести символов. Присоединиться может любой, у кого он есть, — до %1$d устройств, включая ваше.</string>
-    <string name="listen_together_profile">Ваш профиль на вечеринке</string>
     <string name="listen_together_nickname_hint">Никнейм для этой вечеринки</string>
     <string name="listen_together_party_size">Размер вечеринки</string>
     <string name="listen_together_party_size_subtitle">Выберите от 2 до 10 слушателей</string>
@@ -829,17 +809,15 @@
         <item quantity="other">%1$d треков</item>
     </plurals>
 
-    <string name="account_profiles_help">У аккаунта Google могут быть личный и брендовый профили. У каждого своя медиатека и история.</string>
 
     <string name="accounts">Аккаунты</string>
 
     <string name="add_account">Добавить аккаунт</string>
 
-    <string name="add_addon">Добавить плагин</string>
+    <string name="add_addon">Add source</string>
 
-    <string name="add_addon_detail">Подключите BitChord к серверу плагина</string>
 
-    <string name="addon_url_description">Вставьте URL плагина — корень или manifest.json. BitChord считает доступные треки.</string>
+    <string name="addon_url_description">Enter a source URL</string>
 
 
     <string name="automix_mode_balanced">Сбалансированный</string>
@@ -873,13 +851,9 @@
 
     <string name="card_views_format">%1$s просмотров</string>
 
-    <string name="channel_session_unavailable">Сессия еще не найдена — сначала откройте YouTube Music</string>
 
-    <string name="channel_switch_instructions">Смените через аватар, затем нажмите \'Использовать этот канал\'</string>
 
-    <string name="choose_a_channel">Выберите канал</string>
 
-    <string name="choose_profile">Выберите профиль</string>
 
     <string name="convert_to_audio">Конвертировать в аудио</string>
     <string name="convert_to_video">Преобразовать в видео</string>
@@ -888,9 +862,7 @@
 
     <string name="current_account">Текущий аккаунт</string>
 
-    <string name="current_profile">Текущий профиль</string>
 
-    <string name="default_youtube_profile">Стандартный профиль YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -953,9 +925,7 @@
     <string name="loudness_gain_db">%1$s dB</string>
     <string name="loudness_lufs">%1$s LUFS</string>
 
-    <string name="profile_unavailable">На этой странице еще нет авторизованного профиля.</string>
 
-    <string name="profiles">Профили</string>
 
     <string name="radio_started">Радио %1$s запущено</string>
 
@@ -975,7 +945,7 @@
 
     <string name="shelf_chart">Чарты</string>
 
-    <string name="shelf_charts">Чарты</string>
+    <string name="shelf_charts">Charts</string>
 
     <string name="shelf_commute">В дороге</string>
 
@@ -1013,7 +983,7 @@
 
     <string name="shelf_recents">Недавние</string>
 
-    <string name="shelf_recommended_music_videos">Рекомендуемые клипы</string>
+    <string name="shelf_recommended_music_videos">Recommended videos</string>
 
     <string name="shelf_relax">Релакс</string>
 
@@ -1021,7 +991,7 @@
 
     <string name="shelf_sad">Грусть</string>
 
-    <string name="shelf_shorts">Shorts</string>
+    <string name="shelf_shorts">Short clips</string>
 
     <string name="shelf_similar_to">Похоже на %1$s</string>
 
@@ -1031,17 +1001,16 @@
 
     <string name="shelf_song_item">Трек</string>
 
-    <string name="shelf_top_music_videos">Лучшие клипы</string>
+    <string name="shelf_top_music_videos">Top videos</string>
 
     <string name="shelf_top_tunes_right_now">Главные треки прямо сейчас</string>
 
-    <string name="shelf_trending">В тренде</string>
+    <string name="shelf_trending">Trending</string>
 
     <string name="shelf_trending_community_playlists">Популярные плейлисты сообщества</string>
 
     <string name="shelf_workout">Тренировка</string>
 
-    <string name="shelf_youtube_charts">Чарты YouTube</string>
 
     <string name="sort_date_added_oldest">Дата добавления (сначала старые)</string>
 
@@ -1056,7 +1025,6 @@
 
     <string name="source_already_added">Уже добавлено как %1$s</string>
 
-    <string name="source_skipped_by_quality">Не используется на %1$s · качество установлено на %2$s</string>
 
     <string name="source_unrecognised">BitChord не удалось распознать ссылку</string>
 
@@ -1064,19 +1032,16 @@
 
     <string name="subscribe">Подписаться</string>
 
-    <string name="subscriptions">Подписки</string>
+    <string name="subscriptions">Followed artists</string>
 
     <string name="switch_account">Сменить аккаунт</string>
 
-    <string name="switch_profile_hint">Смените через аватар и используйте этот профиль.</string>
 
     <string name="unsubscribe">Отписаться</string>
 
     <string name="upgrade_quality">Улучшить качество</string>
 
-    <string name="use_this_channel">Использовать этот канал</string>
 
-    <string name="use_this_profile">Использовать этот профиль</string>
 
 
     <string name="lyrics_offset">Lyrics offset</string>
@@ -1091,7 +1056,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Sign in to Spotify on your phone</string>
 
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
@@ -1319,31 +1284,20 @@
 
 
 
-    <string name="source_needs_lossless_output">Нужен выход без потерь · используйте устройство с поддержкой звука без потерь</string>
-    <string name="source_needs_lossless_bt_codec">Нужен выход без потерь · Bluetooth работает на %1$s; используйте устройство с поддержкой звука без потерь</string>
-    <string name="source_needs_lossless_bt_unknown">Нужен выход без потерь · не удаётся определить используемый Bluetooth-кодек</string>
-    <string name="source_downloads_on">Загрузки разрешены</string>
-    <string name="source_downloads_off">Только стриминг</string>
-    <string name="lossless_output_permission">Проверить Bluetooth-кодек</string>
-    <string name="lossless_output_permission_detail">Разрешите доступ к устройствам поблизости, чтобы наушники LDAC или LHDC открыли аддоны без потерь</string>
     <string name="cached_songs">Кэшированные треки</string>
-    <string name="cached_songs_subtitle">Треки из YouTube и JioSaavn в кэше треков</string>
-    <string name="cached_songs_empty">Кэшированных треков пока нет. Здесь появятся треки, которые вы слушаете из YouTube или JioSaavn.</string>
+    <string name="cached_songs_subtitle">Songs cached on this device</string>
+    <string name="cached_songs_empty">No cached songs yet</string>
     <string name="cached_song_partial">Частично</string>
     <string name="remove_from_cache">Удалить из кеша</string>
     <string name="cached_song_remove">Удалить</string>
     <string name="removed_from_cache">Удалено из кеша треков</string>
     <string name="show_cache_folder">Показывать папку кэшированных треков</string>
-    <string name="show_cache_folder_subtitle">Добавляет в Библиотеку папку с треками из YouTube и JioSaavn, сохранёнными в кэше</string>
+    <string name="show_cache_folder_subtitle">Open the folder where cached songs are stored</string>
     <string name="song_cache_unlimited">Без ограничений</string>
     <string name="song_cache_unlimited_subtitle">Без ограничений. Кэшированное аудио может расти, пока не заполнится память.</string>
     <string name="clear_song_cache_title">Очистить кэш треков?</string>
     <string name="clear_song_cache_warning">Все кэшированные треки будут удалены, а папка кэшированных треков опустеет. При следующем воспроизведении они снова будут загружаться потоком.</string>
-    <string name="import_spotify">Импорт из Spotify</string>
-    <string name="import_spotify_subtitle">Из ссылки на плейлист</string>
     <string name="local_playlist_subtitle">%1$d треков · На этом устройстве</string>
-    <string name="lossless_output_permission_denied">Разрешение «Устройства поблизости» выключено</string>
-    <string name="lossless_output_permission_denied_detail">Нажмите, чтобы открыть настройки и разрешить «Устройства поблизости» — без него мы не сможем определить ваш кодек Bluetooth</string>
     <string name="recent_album">Недавний альбом</string>
     <string name="recent_ep">Недавний EP</string>
     <string name="recent_single">Недавний сингл</string>
@@ -1352,32 +1306,15 @@
     <string name="spotify_disconnect">Отключить</string>
     <string name="spotify_empty_playlists">В этом аккаунте нет плейлистов</string>
     <string name="spotify_empty_tracks">В этом плейлисте нет треков</string>
-    <string name="spotify_import_button">Импорт</string>
-    <string name="spotify_import_description">Вставьте ссылку на публичный плейлист. Треки сопоставляются на YouTube Music.</string>
-    <string name="spotify_import_description_local">Вставьте ссылку на публичный плейлист. Треки сопоставляются на YouTube Music и сохраняются на этом устройстве.</string>
-    <string name="spotify_import_done">Импортирован «%1$s»</string>
     <string name="spotify_import_empty_playlist">В этом плейлисте нет треков</string>
-    <string name="spotify_import_failed">Не удалось импортировать плейлист: %1$s</string>
-    <string name="spotify_import_fetching">Читаем плейлист Spotify…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Это не ссылка на плейлист Spotify.</string>
-    <string name="spotify_import_local_fallback">Не удалось создать её на YouTube Music, поэтому «%1$s» сохранена на этом устройстве.</string>
-    <string name="spotify_import_matching">Сопоставление треков %1$d из %2$d</string>
-    <string name="spotify_import_none">Ни один из этих треков не найден на YouTube Music.</string>
-    <string name="spotify_import_title">Импорт плейлиста из Spotify</string>
-    <string name="spotify_import_unmatched">%1$d треков не найдено на YouTube Music</string>
     <string name="spotify_library_subtitle">Ваши плейлисты Spotify</string>
     <string name="spotify_sign_in">Войти через Spotify</string>
-    <string name="spotify_use_spdc_token">Использовать токен sp_dc</string>
-    <string name="spotify_track_unavailable">Не удалось найти этот трек на YouTube Music</string>
     <string name="artist_signatures">Подписи исполнителей</string>
     <string name="artist_signatures_subtitle">Показывает подпись от руки, если в Apple Music нет заголовочного логотипа</string>
     <string name="artist_signatures_url">URL API подписей</string>
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Не настроено — нажмите, чтобы задать URL API</string>
     <string name="artist_signatures_test_failed">Не удалось связаться с API по этому URL</string>
-    <string name="search_source_addons">Аддоны</string>
-    <string name="search_addons_none">Нет включённых аддонов. Добавьте аддон в Настройки → Источники.</string>
     <string name="app_icon">Значок приложения</string>
     <string name="app_icon_default">По умолчанию</string>
     <string name="show_queue_history">Показывать историю очереди</string>
@@ -1396,9 +1333,9 @@
     <string name="onboarding_name_hint">Ваше имя</string>
     <string name="onboarding_name_footer">Друзья увидят его в режиме «Слушать вместе». Позже вы сможете изменить его в Настройках.</string>
     <string name="onboarding_next">Далее</string>
-    <string name="onboarding_connect_title">Подключите аккаунт YouTube</string>
+    <string name="onboarding_connect_title">Connect your Spotify account</string>
     <string name="onboarding_connect_body">Перенесите свою библиотеку, плейлисты и миксы и устройте сессию «Слушать вместе» с друзьями.</string>
-    <string name="onboarding_sign_in_google">Войти через Google</string>
+    <string name="onboarding_sign_in_google">Sign in with Spotify</string>
     <string name="onboarding_skip_sign_in">Пропустить вход</string>
     <string name="onboarding_back">Назад</string>
     <string name="wear_os_section">BitChord для Wear OS</string>
@@ -1461,12 +1398,12 @@
     <string name="glass_performance">Производительность стекла</string>
     <string name="remove_from_history">Удалить из истории</string>
     <string name="remove_from_history_failed">Не удалось удалить из истории</string>
-    <string name="addon_blocked_title">Не удаётся воспроизвести этот трек</string>
-    <string name="addon_blocked_quality">Качество звука через %1$s установлено на «%2$s». Треки из %3$s воспроизводятся только без потерь — измените это в Настройки → Качество звука, чтобы воспроизвести этот трек.</string>
-    <string name="addon_blocked_watch">Музыка играет через часы, которые ограничивают звук ниже качества без потерь. Треки из %1$s снова заиграют, когда телефон вернёт себе воспроизведение.</string>
-    <string name="download_addon_left_out_title">Загрузка без %1$s</string>
-    <string name="download_addon_not_allowed">%1$s не разрешает загрузки, поэтому треки сохраняются из других ваших источников.</string>
-    <string name="download_addon_needs_lossless_output">%1$s отдаёт музыку, только когда подключены проводные, USB или LDAC-наушники. Пока их нет, загрузки его пропускают, поэтому треки сохраняются из других ваших источников.</string>
+    <string name="addon_blocked_title">Source blocked</string>
+    <string name="addon_blocked_quality">This quality is blocked for the source</string>
+    <string name="addon_blocked_watch">Watch on the source</string>
+    <string name="download_addon_left_out_title">This source is left out of downloads</string>
+    <string name="download_addon_not_allowed">Downloads are not allowed for this source</string>
+    <string name="download_addon_needs_lossless_output">This source needs a lossless output to be downloaded</string>
     <string name="show_listen_together_button">Показывать кнопку «Слушать вместе»</string>
     <string name="show_listen_together_button_subtitle">Если выключено, плеер показывает между текстом песни и очередью только кнопку аудиовыхода</string>
     <string name="font">Шрифт</string>
@@ -1510,8 +1447,8 @@
     <string name="show_total_duration_subtitle">Показывает полную длительность трека вместо оставшегося времени</string>
     <string name="sleep_timer_fade_out">Затухание перед паузой</string>
     <string name="sleep_timer_fade_out_subtitle">Плавно уменьшает громкость в последние 30 секунд</string>
-    <string name="disable_spotify_canvas">Отключить Spotify Canvas</string>
-    <string name="disable_spotify_canvas_subtitle">Никогда не использовать Spotify Canvas. Анимированные обложки берутся из других источников</string>
+    <string name="disable_spotify_canvas">Motion artwork</string>
+    <string name="disable_spotify_canvas_subtitle">Show animated artwork when available</string>
     <plurals name="queue_removed_count">
         <item quantity="one">Удалён %1$d трек</item>
         <item quantity="few">Удалено %1$d трека</item>

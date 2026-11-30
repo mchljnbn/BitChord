@@ -22,6 +22,15 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <!--
+      Android 11+ hides other installed apps unless they are declared here.
+      Spotify App Remote needs to discover (and be authorized by) the official
+      Spotify client, which is the only app that renders audio for Spotify rows.
+    -->
+    <queries>
+        <package android:name="com.spotify.music" />
+    </queries>
+
+    <!--
       Asked for only when the output picker is first opened, and only on API 31+
       where it exists. Without it a paired headset is listed by the audio
       framework under a generic name rather than its own, which turns a list of
@@ -134,6 +143,27 @@
           uiMode is deliberately *not* in the list: a day/night change should
           still recreate the Activity so the theme is rebuilt from resources.
         -->
+        <!--
+          Spotify OAuth callback. The scheme is ours, so no other installed app
+          can claim it. Keep this filter in sync with SPOTIFY_REDIRECT_URI in
+          local.properties (see docs/SPOTIFY_SETUP.md).
+        -->
+        <activity
+            android:name=".auth.SpotifyAuthActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="com.music.bitchord.spotify"
+                    android:host="callback" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -177,51 +207,26 @@
             </intent-filter>
 
             <!--
-              YouTube Music links: a song, an album, a playlist or an artist,
-              tapped anywhere on the device.
+              Spotify web links: a track, album, playlist or artist tapped
+              anywhere on the device. MusicLink turns the id in one of these
+              paths back into the BitChord row it names.
 
-              Not autoVerify. Verification is a claim to *own* these domains,
-              which BitChord doesn't — and on Android 12+ an app that has
-              verified them (the YouTube Music app itself) takes the link
-              without a dialog either way. Declaring the filter is what puts
-              BitChord in the "Open with" list once the user turns YT Music's
-              "Open supported links" off; the SEND filter below is the path
-              that always works, because sharing asks rather than routing.
-
-              One host, not a family of them. Every entry here becomes a line
-              the user has to tick under "Supported web addresses", so a
-              plausible-looking host that never appears in a real link (a `www.`
-              form of this one, say) is a line to tick by mistake instead of the
-              one that matters.
-
-              Schemes and paths still multiply out: every scheme × every path
-              prefix listed here is one accepted shape.
+              Not autoVerify: BitChord does not own open.spotify.com. The filter
+              only puts this app in the "Open with" list; the SEND filter below
+              is the path that always works, because sharing asks rather than
+              routing. One host and one scheme, with the four path prefixes
+              this app can actually display.
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
                 <data android:scheme="https" />
-                <data android:host="music.youtube.com" />
-                <data android:pathPrefix="/watch" />
+                <data android:host="open.spotify.com" />
+                <data android:pathPrefix="/track" />
+                <data android:pathPrefix="/album" />
                 <data android:pathPrefix="/playlist" />
-                <data android:pathPrefix="/browse" />
-                <data android:pathPrefix="/channel" />
-                <data android:pathPrefix="/search" />
-            </intent-filter>
-            <!--
-              youtu.be short links, which are a bare video id and nothing else.
-              Kept in their own filter because the path there *is* the id, so it
-              can't share the path prefixes above.
-            -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="http" />
-                <data android:scheme="https" />
-                <data android:host="youtu.be" />
+                <data android:pathPrefix="/artist" />
             </intent-filter>
 
             <!-- Public Listen Together invites. autoVerify makes a tap open

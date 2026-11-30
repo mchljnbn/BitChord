@@ -1,7 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.icons.SfIcons
-import com.music.bitchord.auth.clearSpotifyWebSession
+import com.music.bitchord.auth.SpotifySession
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.HorizontalDivider
 import com.music.bitchord.sharedui.resources.Res
@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import com.music.bitchord.ui.components.IosSwitch
@@ -39,9 +38,7 @@ import kotlin.math.roundToInt
 fun AccountAndScrobblingScreen(
     signedIn: Boolean,
     account: Account?,
-    channelName: String?,
     onSignIn: () -> Unit,
-    onSwitchChannel: () -> Unit,
     onSignOut: () -> Unit,
     onOpenListenBrainzLogin: () -> Unit,
     onOpenLastfmLogin: () -> Unit,
@@ -65,8 +62,8 @@ fun AccountAndScrobblingScreen(
     val discordToken by AppSettings.discordToken.collectAsStateWithLifecycle()
     val discordUsername by AppSettings.discordUsername.collectAsStateWithLifecycle()
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
-    val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    val youtubePremiumAudio by AppSettings.youtubePremiumAudio.collectAsStateWithLifecycle()
+    val spotifyState by SpotifySession.state.collectAsStateWithLifecycle()
+    val spotifyConnected = spotifyState is SpotifySession.State.SignedIn
 
     Column(
         modifier = modifier
@@ -76,41 +73,26 @@ fun AccountAndScrobblingScreen(
     ) {
         SettingsPageTitle(stringResource(R.string.account_integrations))
 
-        // One card: who is signed in, which profile is listening, and the way
-        // out, with the explanation of profiles underneath.
+        // The one account in this fork. The card keeps BitChord's familiar
+        // layout, but identity now comes from the Spotify PKCE session.
         SettingsGroup(
-            footer = if (signedIn) stringResource(R.string.account_profiles_help) else null,
+            footer = if (signedIn) stringResource(R.string.spotify_connect_subtitle) else null,
             topSpacing = 0.dp,
         ) {
             AccountCard(
                 signedIn = signedIn,
                 account = account,
                 onSignIn = onSignIn,
-                onClick = onSwitchChannel,
+                onClick = onOpenSpotify,
                 grouped = true,
             )
             if (signedIn) {
                 FullWidthDivider()
                 SettingsRow(
-                    icon = SfIcons.SwitchAccount,
-                    title = stringResource(R.string.listen_as),
-                    subtitle = channelName ?: stringResource(R.string.default_youtube_profile),
-                    onClick = onSwitchChannel,
-                )
-                // With the account because it is a claim about the account: only a
-                // signed-in Premium session is offered the higher Opus rung.
-                RowDivider()
-                SettingsRow(
-                    icon = SfIcons.AutoAwesome,
-                    title = stringResource(R.string.youtube_premium_audio),
-                    subtitle = stringResource(R.string.youtube_premium_audio_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = youtubePremiumAudio,
-                            onCheckedChange = AppSettings::setYoutubePremiumAudio,
-                        )
-                    },
-                    onClick = { AppSettings.setYoutubePremiumAudio(!youtubePremiumAudio) },
+                    iconPainter = painterResource(Res.drawable.spotify_logo),
+                    title = stringResource(R.string.spotify),
+                    subtitle = stringResource(R.string.connected),
+                    onClick = onOpenSpotify,
                 )
                 FullWidthDivider()
                 DestructiveRow(label = stringResource(R.string.sign_out), onClick = onSignOut)
@@ -123,22 +105,12 @@ fun AccountAndScrobblingScreen(
         ) {
             SettingsRow(
                 iconPainter = painterResource(Res.drawable.spotify_logo),
-                title = stringResource(R.string.spotify),
+                title = stringResource(R.string.spotify_library),
                 subtitle = stringResource(
-                    if (spotifyConnected.isNotBlank()) R.string.connected else R.string.tap_to_connect,
+                    if (spotifyConnected) R.string.connected else R.string.tap_to_connect,
                 ),
                 onClick = onOpenSpotify,
             )
-            if (spotifyConnected.isNotBlank()) {
-                FullWidthDivider()
-                DestructiveRow(
-                    label = stringResource(R.string.spotify_disconnect),
-                    onClick = {
-                        clearSpotifyWebSession()
-                        AppSettings.setSpotifySpdcToken("")
-                    },
-                )
-            }
         }
 
         SettingsGroup(

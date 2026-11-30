@@ -1,5 +1,8 @@
 # Build BitChord Web: a React + Vite web player with a companion browser extension
 
+> Historical document from the upstream YouTube Music client. It does **not**
+> describe this Spotify-only Android fork and is kept only as design context.
+
 You are building the web version of BitChord, an existing Android/desktop music player whose code is in this repository. The web app streams from YouTube Music and from user-added HTTP addons, has Listen Together and Replay, and has YouTube Music, Spotify and Discord integrations. A companion browser extension does the networking and sign-in work that a web page isn't allowed to do. The UI replicates the Apple Music web player (music.apple.com).
 
 This document records decisions that were already made. Don't reopen them; where something is genuinely undecided, it says so.

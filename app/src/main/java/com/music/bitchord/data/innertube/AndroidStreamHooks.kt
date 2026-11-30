@@ -7,16 +7,13 @@ import android.util.Log
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.MonotonicClock
 import com.music.bitchord.data.TrackLog
-import android.webkit.CookieManager
-import com.music.bitchord.data.innertube.potoken.PoTokenGenerator
-import com.music.bitchord.data.innertube.potoken.PoTokenWebView
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.SourceResolver
 
 /**
  * The phone's answers to what the shared stream resolution asks of its
- * platform: the clock, logcat, the exported log's header, the quality
- * ceiling, and InnerTubeX's config store and BotGuard minter.
+ * platform: the clock, logcat, the exported log's header, and the quality
+ * ceiling. The BotGuard/PoToken hooks are gone with the YouTube playback path.
  */
 object AndroidStreamHooks {
 
@@ -46,29 +43,16 @@ object AndroidStreamHooks {
             )
         }
         StreamResolver.maxKbps = { AppSettings.effectiveAudioQuality.maxKbps }
-        StreamResolver.premiumAudio = { AppSettings.youtubePremiumAudio.value }
         InnerTubeXResolver.debugLogging = BuildConfig.DEBUG
     }
 
-    /** What `InnerTubeXResolver.init(context)` did when it lived in the app. */
-    fun initInnerTubeX(context: Context) {
-        val app = context.applicationContext
-        val prefs = app.getSharedPreferences("innertubex_player_config", Context.MODE_PRIVATE)
-        // BotGuard PoTokens minted in a hidden WebView; what WEB_REMIX needs for age-restricted tracks.
-        val webViewSupported by lazy { runCatching { CookieManager.getInstance() }.isSuccess }
-        val poTokens = PoTokenGenerator(
-            createMinter = { PoTokenWebView.getNewPoTokenGenerator(app) },
-            available = { webViewSupported },
-        )
-        InnerTubeXResolver.init(
-            filesDir = app.filesDir,
-            store = object : InnerTubeXResolver.ConfigStore {
-                override fun getString(key: String): String? = prefs.getString(key, null)
-                override fun getLong(key: String): Long? = if (prefs.contains(key)) prefs.getLong(key, 0L) else null
-                override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
-                override fun putLong(key: String, value: Long) = prefs.edit().putLong(key, value).apply()
-            },
-            poTokenProvider = poTokens.asTokenProvider(),
-        )
-    }
+    /**
+     * Kept only so the application's existing startup call keeps compiling.
+     *
+     * This fork has no YouTube Music playback path: Spotify rows go to App
+     * Remote or the Web API Connect player, and the independent integrations
+     * bring their own streams. Starting BotGuard/PoToken plumbing here would
+     * spin up a hidden WebView for a resolver nothing calls, so it is gone.
+     */
+    fun initInnerTubeX(context: Context) = Unit
 }

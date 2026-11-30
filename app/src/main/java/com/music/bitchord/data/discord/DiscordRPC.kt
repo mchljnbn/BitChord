@@ -2,9 +2,9 @@ package com.music.bitchord.data.discord
 
 import android.content.Context
 import com.music.bitchord.R
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
-import com.music.bitchord.data.model.youTubeThumbnailFallback
 import com.my.kizzy.rpc.KizzyRPC
 import com.my.kizzy.rpc.RpcImage
 import java.util.Locale
@@ -27,7 +27,7 @@ import java.util.Locale
  *   │art │  Artist                 <- state
  *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
- *   [ Listen on YouTube Music ]    <- button 1
+ *   [ Listen on Spotify       ]   <- button 1
  *   [ Visit BitChord           ]   <- button 2
  * ```
  */
@@ -120,10 +120,9 @@ class DiscordRPC(
             // A track with no artwork — or with artwork Discord can't reach,
             // which is anything that isn't an http URL — sends none, and Discord
             // draws the BitChord application's own icon in its place.
-            // Discord fetches it with no fallback, so a YouTube cover goes at
-            // the size every video has rather than one an old upload 404s on.
+            // Discord fetches it with no fallback, so only a reachable http
+            // image is sent; it draws BitChord's own icon for the rest.
             largeImage = song.artworkAt(ART_PX)
-                ?.let { youTubeThumbnailFallback(it) ?: it }
                 ?.takeIf { it.startsWith("http") }
                 ?.let(RpcImage::ExternalImage),
             smallImage = null,
@@ -155,14 +154,22 @@ class DiscordRPC(
     companion object {
         const val PROJECT_URL = "https://github.com/kushagrasinghx/BitChord"
 
-        const val DEFAULT_BUTTON_1 = "Listen on YouTube Music"
+        const val DEFAULT_BUTTON_1 = "Listen on Spotify"
         const val DEFAULT_BUTTON_2 = "Visit BitChord"
 
         /** Discord draws the sleeve at roughly 96dp; 480px covers it on any density. */
         private const val ART_PX = 480
 
+        /**
+         * The public track page for a Spotify row. Rows without a Spotify id
+         * (a local file, or an unresolved legacy row) point at BitChord's own
+         * page rather than a made-up catalogue URL.
+         */
         fun watchUrl(song: Song): String =
-            "https://music.youtube.com/watch?v=${song.videoId}"
+            song.videoId.takeIf { it.startsWith(SPOTIFY_TRACK_PREFIX) }
+                ?.removePrefix(SPOTIFY_TRACK_PREFIX)
+                ?.let { "https://open.spotify.com/track/$it" }
+                ?: PROJECT_URL
 
         /**
          * Resolves template variables in text.

@@ -235,13 +235,13 @@ object SourceRegistry {
     }
 
     /**
-     * [active], minus the addons whose manifest said `allowDownloads: 0`. A
+     * [active], minus sources whose manifest said `allowDownloads: 0`. A
      * download walks this instead, so the next source in line serves it.
      */
     fun activeForDownload(): List<MusicSource> =
         active().filter { config(it.configId)?.allowDownloads != false }
 
-    /** Why an enabled addon has no part in downloads right now — see [addonsLeftOutOfDownloads]. */
+    /** Why an enabled source has no part in downloads right now — see [addonsLeftOutOfDownloads]. */
     enum class DownloadExclusion {
         /** Its manifest says `allowDownloads: 0`. */
         DOWNLOADS_NOT_ALLOWED,
@@ -251,13 +251,16 @@ object SourceRegistry {
     }
 
     /**
-     * The enabled addons [activeForDownload] leaves out, and why.
+     * The enabled sources [activeForDownload] leaves out, and why.
      *
-     * Both are the addon's own rules, and both used to be applied in silence: a
-     * listener with an addon connected watched downloads arrive from JioSaavn
-     * or YouTube with nothing to say the addon had been passed over on purpose.
+     * Both are the source's own rules, and both used to be applied in silence:
+     * a listener with a source connected watched downloads arrive from another
+     * integration with nothing to say this one had been passed over on purpose.
      * The second is the one that catches people out — the phone speaker and
      * ordinary Bluetooth don't count as lossless outputs.
+     *
+     * The name is kept for callers and stored settings; the alert text in the
+     * UI no longer names a catalogue or a source family.
      */
     fun addonsLeftOutOfDownloads(): List<Pair<SourceConfig, DownloadExclusion>> =
         enabledConfigs(configs.value)

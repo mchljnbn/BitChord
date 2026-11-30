@@ -24,6 +24,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.ForwardingTimeline
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 
 /**
  * The one Player MediaSession sees for the life of the service. Crossfade and
@@ -39,10 +40,22 @@ import com.google.common.util.concurrent.ListenableFuture
 internal class StableSessionPlayer(
     initial: Player,
     looper: Looper = Looper.getMainLooper(),
+    /**
+     * The official Spotify playback player, when the service has one. A Spotify
+     * [MediaItem] is routed to it; every other row keeps the existing local
+     * Media3 delegate. Both players hold the same queue so a route change never
+     * shows a different running order to the controller.
+     */
+    private val spotify: Player? = null,
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
+    @Volatile private var localDelegate: Player = initial
     @Volatile private var released = false
+    @Volatile private var spotifyActive = false
+
+    /** Whether the active delegate is the official Spotify playback route. */
+    val isSpotifyActive: Boolean get() = spotifyActive
 
     /**
      * Why playWhenReady last changed on the delegate. Controllers act on it
@@ -56,7 +69,22 @@ internal class StableSessionPlayer(
             playWhenReadyReason = reason
         }
 
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            // The app's shuffle lives on SessionPlayer (which reorders the
+            // queue itself). Mirror it to the remote queue while it is idle.
+            if (!spotifyActive) {
+                (spotify as? SpotifyPlayer)?.setShuffleModeEnabled(shuffleModeEnabled)
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
+            // A queue can move from one backend to the other without a new
+            // setMediaItems call (autoplay, a queue tap, the next track ending).
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)
+            ) {
+                routeTo(delegate.currentMediaItem, autoStart = true)
+            }
             invalidateState()
         }
     }
@@ -65,12 +93,81 @@ internal class StableSessionPlayer(
         delegate.addListener(relay)
     }
 
+    /**
+     * Moves the controller-visible facade to the new local deck. If Spotify is
+     * audible, the Spotify player stays the delegate: a crossfade handoff must
+     * not demote an active remote queue to a local player that never had it.
+     */
     fun switchTo(next: Player) {
-        if (released || next === delegate) return
+        if (released || next === localDelegate) return
+        localDelegate.removeListener(relay)
+        localDelegate = next
+        if (!spotifyActive) {
+            delegate.removeListener(relay)
+            delegate = next
+            next.addListener(relay)
+            invalidateState()
+        } else if (delegate.mediaItemCount > 0) {
+            // A crossfade can replace the idle deck while Spotify owns the
+            // session. The new deck must already hold the same queue when the
+            // listener later crosses back to a local row.
+            val queue = (0 until delegate.mediaItemCount).map(delegate::getMediaItemAt)
+            next.setMediaItems(
+                queue,
+                delegate.currentMediaItemIndex.coerceIn(0, queue.lastIndex),
+                delegate.currentPosition.coerceAtLeast(0L),
+            )
+        }
+    }
+
+    private fun isSpotifyItem(item: MediaItem?): Boolean =
+        item?.mediaId?.startsWith(SPOTIFY_TRACK_PREFIX) == true
+
+    /**
+     * Chooses the backend for [item] and hands the session to it. The inactive
+     * player is paused; App Remote is disconnected there, so the official app
+     * does not keep a subscription or an audio session alive for a queue the
+     * listener has left.
+     */
+    private fun routeTo(
+        item: MediaItem?,
+        autoStart: Boolean = false,
+        startRemoteNow: Boolean = true,
+    ) {
+        val remote = spotify ?: return
+        val wantSpotify = isSpotifyItem(item)
+        if (wantSpotify == spotifyActive) return
+        val shouldPlay = delegate.playWhenReady
+        val at = delegate.currentPosition.coerceAtLeast(0L)
         delegate.removeListener(relay)
+        if (wantSpotify) {
+            localDelegate.pause()
+        } else {
+            (remote as? SpotifyPlayer)?.suspendForLocalPlayback()
+        }
+        val next = if (wantSpotify) remote else localDelegate
         delegate = next
+        spotifyActive = wantSpotify
         next.addListener(relay)
         invalidateState()
+        if (autoStart && shouldPlay) {
+            if (wantSpotify) {
+                (remote as? SpotifyPlayer)?.adoptPlayback(
+                    shouldPlay = true,
+                    positionMs = at,
+                    startNow = startRemoteNow,
+                )
+            } else {
+                next.play()
+            }
+        }
+    }
+
+    /** Keeps whichever player is not the delegate in step with queue edits. */
+    private fun mirrorToInactive(edit: (Player) -> Unit) {
+        val inactive = if (spotifyActive) localDelegate else spotify ?: return
+        if (inactive === delegate) return
+        edit(inactive)
     }
 
     override fun getState(): State {
@@ -123,6 +220,9 @@ internal class StableSessionPlayer(
     private fun done(): ListenableFuture<*> = Futures.immediateVoidFuture()
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        // A restored queue can already be on a Spotify row when the first
+        // play command arrives; choose its backend before sending that command.
+        if (playWhenReady) routeTo(delegate.currentMediaItem)
         // play()/pause(), not the playWhenReady setter: SessionPlayer gives
         // play() a party-deferral and Cast path of its own.
         if (playWhenReady) delegate.play() else delegate.pause()
@@ -144,6 +244,8 @@ internal class StableSessionPlayer(
             released = true
             delegate.removeListener(relay)
             delegate.release()
+            // The Spotify player may be the inactive delegate at teardown.
+            spotify?.takeIf { it !== delegate }?.release()
             invalidateState()
         }
         return done()
@@ -217,6 +319,23 @@ internal class StableSessionPlayer(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> {
+        // The row that will play decides the backend. C.INDEX_UNSET means the
+        // caller asked for the first row of a fresh queue.
+        val startingItem = if (startIndex == C.INDEX_UNSET) {
+            mediaItems.firstOrNull()
+        } else {
+            mediaItems.getOrNull(startIndex)
+        }
+        routeTo(startingItem)
+        // Both decks carry the same list: switching later (a queue tap, an
+        // autoplay row) then finds the target at the same index on either side.
+        mirrorToInactive { inactive ->
+            if (startIndex == C.INDEX_UNSET) {
+                inactive.setMediaItems(mediaItems, /* resetPosition = */ true)
+            } else {
+                inactive.setMediaItems(mediaItems, startIndex, startPositionMs)
+            }
+        }
         // SimpleBasePlayer passes C.INDEX_UNSET for setMediaItems(items,
         // resetPosition = true). Handed to ExoPlayer as an index, that means
         // "keep the current index and position" — the opposite — and throws
@@ -230,11 +349,13 @@ internal class StableSessionPlayer(
     }
 
     override fun handleAddMediaItems(index: Int, mediaItems: List<MediaItem>): ListenableFuture<*> {
+        mirrorToInactive { it.addMediaItems(index, mediaItems) }
         delegate.addMediaItems(index, mediaItems)
         return done()
     }
 
     override fun handleMoveMediaItems(fromIndex: Int, toIndex: Int, newIndex: Int): ListenableFuture<*> {
+        mirrorToInactive { it.moveMediaItems(fromIndex, toIndex, newIndex) }
         delegate.moveMediaItems(fromIndex, toIndex, newIndex)
         return done()
     }
@@ -244,11 +365,13 @@ internal class StableSessionPlayer(
         toIndex: Int,
         mediaItems: List<MediaItem>,
     ): ListenableFuture<*> {
+        mirrorToInactive { it.replaceMediaItems(fromIndex, toIndex, mediaItems) }
         delegate.replaceMediaItems(fromIndex, toIndex, mediaItems)
         return done()
     }
 
     override fun handleRemoveMediaItems(fromIndex: Int, toIndex: Int): ListenableFuture<*> {
+        mirrorToInactive { it.removeMediaItems(fromIndex, toIndex) }
         delegate.removeMediaItems(fromIndex, toIndex)
         return done()
     }
@@ -266,7 +389,19 @@ internal class StableSessionPlayer(
         positionMs: Long,
         seekCommand: Int,
     ): ListenableFuture<*> {
-        val d = delegate
+        var d = delegate
+        // A queue tap is a seek to an explicit index. If that row belongs to
+        // the other backend, hand the session over before moving the playhead.
+        if (mediaItemIndex != C.INDEX_UNSET &&
+            (seekCommand == Player.COMMAND_SEEK_TO_MEDIA_ITEM ||
+                seekCommand == Player.COMMAND_SEEK_TO_DEFAULT_POSITION) &&
+            mediaItemIndex in 0 until d.mediaItemCount
+        ) {
+            // Mark the remote as wanting playback but let the seek below start
+            // it on the requested row, not on whichever row it last held.
+            routeTo(d.getMediaItemAt(mediaItemIndex), autoStart = true, startRemoteNow = false)
+            d = delegate
+        }
         when (seekCommand) {
             Player.COMMAND_SEEK_TO_NEXT -> d.seekToNext()
             Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> d.seekToNextMediaItem()

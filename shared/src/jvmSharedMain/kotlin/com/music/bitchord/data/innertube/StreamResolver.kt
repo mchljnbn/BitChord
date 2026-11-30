@@ -4,6 +4,12 @@ import com.music.bitchord.data.MonotonicClock
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -58,6 +64,26 @@ import java.util.concurrent.TimeUnit
  *     until bytes have been fetched from it. See [probe].
  */
 object StreamResolver {
+
+    /**
+     * Spotify rows are played by Spotify (App Remote, with Web API Connect as
+     * the fallback). They must never reach a YouTube client walk: an id in
+     * this namespace is a catalogue key, not a video id.
+     */
+    private fun isSpotifyId(videoId: String): Boolean =
+        videoId.startsWith(SPOTIFY_TRACK_PREFIX) ||
+            videoId.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+            videoId.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+            videoId.startsWith(SPOTIFY_PAGE_PREFIX) ||
+            videoId.startsWith(SPOTIFY_PENDING_PREFIX) ||
+            videoId.startsWith(SPOTIFY_MISSING_PREFIX)
+
+    private fun requireYouTubeId(videoId: String) {
+        check(!isSpotifyId(videoId)) {
+            "Spotify tracks are played by Spotify, not resolved as YouTube streams"
+        }
+    }
+
     /** The bitrate ceiling in force — the phone's quality setting for the connection it is on. */
     @Volatile
     var maxKbps: () -> Int = { Int.MAX_VALUE }
@@ -274,6 +300,7 @@ object StreamResolver {
      * outside the buffer, and each range the cache fills in.
      */
     suspend fun resolve(videoId: String): String {
+        requireYouTubeId(videoId)
         init
 
         recent[videoId]
@@ -695,6 +722,7 @@ object StreamResolver {
         maxKbps: Int,
         requireM4a: Boolean = false,
     ): Stream {
+        requireYouTubeId(videoId)
         val stream = downloadStream(videoId, maxKbps, requireM4a)
         val allowed = if (requireM4a) setOf("m4a") else setOf("m4a", "webm")
         check(stream.downloadExtension in allowed) {
@@ -805,6 +833,10 @@ object StreamResolver {
      * against a first parse that costs seconds.
      */
     suspend fun signatureTimestamp(videoId: String): Int? {
+        // History registration has no YouTube request to make for a Spotify
+        // row; decline quietly rather than sending the catalogue id to a player
+        // script fetch.
+        if (isSpotifyId(videoId)) return null
         cachedSignatureTimestamp?.let { return it }
         // NewPipe fetches the player script through the downloader [init]
         // installs. Every other caller has already been through [resolve] or

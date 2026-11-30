@@ -16,14 +16,14 @@ import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
 /**
- * The artist-signature API's address, on the card an addon is added with.
+ * The artist-signature API's address, on the shared URL-editor card.
  *
  * **Mounted from [MainActivity][com.music.bitchord.MainActivity], not from the
  * settings sheet, and it has to stay that way** — see [PartyServerEditor] for why
  * a haze card cannot live inside a screen.
  *
  * Saves only once `GET /v1/health` answers 2xx; saving a blank address forgets
- * the provider.
+ * the API.
  */
 @Composable
 fun SignatureApiEditor(hazeState: HazeState, onDismiss: () -> Unit) {

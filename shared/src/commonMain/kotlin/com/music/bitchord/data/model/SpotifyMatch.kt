@@ -1,11 +1,13 @@
 package com.music.bitchord.data.model
 
 /**
- * A Spotify playlist page lists Spotify's tracks first and finds each one's
- * YouTube Music counterpart afterwards. Until then a row carries this prefix
- * on its video id; one with no counterpart carries [SPOTIFY_MISSING_PREFIX].
- * Neither can be played, and the rows say so rather than failing on tap.
+ * Spotify rows are kept in BitChord's [Song.videoId] namespace so the same
+ * queue UI can carry them. A real track uses [SPOTIFY_TRACK_PREFIX]; the two
+ * legacy prefixes are retained only so an old saved queue does not crash.
  */
+const val SPOTIFY_TRACK_PREFIX = "spotify:track:"
+const val SPOTIFY_ALBUM_PREFIX = "spotify:album:"
+const val SPOTIFY_ARTIST_PREFIX = "spotify:artist:"
 const val SPOTIFY_PENDING_PREFIX = "sp:"
 const val SPOTIFY_MISSING_PREFIX = "sp-miss:"
 

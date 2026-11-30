@@ -23,8 +23,14 @@ import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
 import com.music.bitchord.data.innertube.StreamResolver
+import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -76,6 +82,19 @@ import kotlin.coroutines.coroutineContext
 object AudioCache {
 
     private const val TAG = "BitChord"
+
+    /** Spotify ids are catalogue keys for the Spotify player, never cache keys here. */
+    private fun isSpotifyId(id: String): Boolean =
+        id.startsWith(SPOTIFY_TRACK_PREFIX) ||
+            id.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+            id.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+            id.startsWith(SPOTIFY_PAGE_PREFIX) ||
+            id.startsWith(SPOTIFY_PENDING_PREFIX) ||
+            id.startsWith(SPOTIFY_MISSING_PREFIX)
+
+    /** Internal watch/analysis URIs still carry the raw id in `v`. */
+    private fun isSpotifyUri(uri: Uri): Boolean =
+        isSpotifyId(uri.toString()) || isSpotifyId(uri.getQueryParameter("v").orEmpty())
 
     /**
      * The disk budget, straight from [AppSettings] — 512MB by default, roughly
@@ -1136,7 +1155,7 @@ object AudioCache {
         get() = when (this) {
             Origin.YOUTUBE -> SourceKind.YOUTUBE.label
             Origin.JIOSAAVN -> SourceKind.JIOSAAVN.label
-            Origin.OTHER -> "Addon"
+            Origin.OTHER -> "Source"
         }
 
     private fun formatBytes(bytes: Long): String {
@@ -1408,7 +1427,7 @@ object AudioCache {
         // read-ahead for those is a separate job, and their servers are
         // typically a good deal closer than googlevideo anyway.
         //
-        val videoIds = mediaIds.filter { SourceRegistry.parseTrackKey(it) == null }
+        val videoIds = mediaIds.filter { SourceRegistry.parseTrackKey(it) == null && !isSpotifyId(it) }
             // A track already on disk needs no reading ahead, and read-ahead
             // speaks only to googlevideo: warming one would spend mobile data
             // fetching a second copy of a file the listener deliberately saved,
@@ -1526,7 +1545,9 @@ object AudioCache {
         val id = upcoming.mediaId
         // A source-backed row resolves through its own source when opened, and
         // a downloaded or reverted track never reads this entry at all.
-        if (SourceRegistry.parseTrackKey(id) != null || id in Downloads.saved.value || OriginalVersion.isPinned(id)) {
+        if (isSpotifyId(id) || SourceRegistry.parseTrackKey(id) != null ||
+            id in Downloads.saved.value || OriginalVersion.isPinned(id)
+        ) {
             directJob = null
             return
         }
@@ -1686,6 +1707,7 @@ object AudioCache {
     }
 
     suspend fun warmRange(uri: Uri, position: Long, length: Long) {
+        if (isSpotifyUri(uri)) return
         val key = keyFactory.buildCacheKey(DataSpec(uri))
         fetch(key, uri, position, length)
     }
@@ -1805,6 +1827,7 @@ object AudioCache {
      *   [MAX_ALIGNMENT_HEAD_ROUNDS] rounds all came up short.
      */
     suspend fun awaitAnalysisHead(uri: Uri, timeoutMs: Long = 20_000L): Boolean {
+        if (isSpotifyUri(uri)) return false
         if (!::cache.isInitialized) return false
         val videoId = uri.getQueryParameter("v") ?: return false
         if (alignmentHeadComplete(videoId)) return true
@@ -1889,6 +1912,10 @@ object AudioCache {
     }
 
     fun requestAnalysisHead(uri: Uri) {
+        // Spotify has no YouTube analysis head; building one would send the
+        // catalogue id to [StreamResolver.contentLength] and the cache's
+        // upstream watch URI.
+        if (isSpotifyUri(uri)) return
         // Each of these gates used to stop a head dead with nothing in the
         // log to show for it: an unwired cache or upstream looked from the
         // outside exactly like a network that refuses everything.
@@ -2350,8 +2377,10 @@ object AudioCache {
      * [CacheWriter] fetches only the gaps, so a range already partly on disk —
      * from a track played earlier, or skipped back to — costs only the rest.
      */
-    private suspend fun fetch(videoId: String, position: Long, length: Long) =
+    private suspend fun fetch(videoId: String, position: Long, length: Long) {
+        if (isSpotifyId(videoId)) return
         fetch(videoId, Uri.parse("bitchord://watch?v=$videoId"), position, length)
+    }
 
     /**
      * [pinKey] forces the write to land under [cacheKey] instead of wherever
@@ -2372,6 +2401,7 @@ object AudioCache {
         length: Long,
         pinKey: Boolean = false,
     ) {
+        if (isSpotifyId(cacheKey) || isSpotifyUri(uri)) return
         if (upstreamFactory == null) return
         if (cache.getCachedBytes(cacheKey, position, length) >= length) return
 

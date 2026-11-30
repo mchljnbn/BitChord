@@ -136,7 +136,7 @@ fun TvSettingsScreen(
             item { TvListHeader("Account") }
             item {
                 TvListRow(
-                    title = "YouTube Music",
+                    title = "Spotify",
                     value = if (signedIn) account?.name ?: "Signed In" else "Sign In",
                     onFocused = { blurb = "Your library, playlists and recommendations come from this account." },
                     onClick = onOpenAccount,

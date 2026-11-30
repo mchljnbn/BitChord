@@ -764,8 +764,13 @@ data class UserPlaylist(
     val title: String,
     val subtitle: String,
     val thumbnailUrl: String?,
+    /**
+     * Spotify playlists live at `spotify:playlist:<id>`, not at YouTube's
+     * `VL<id>`. Left null for every provider that still uses the old shape.
+     */
+    val browseOverride: String? = null,
 ) {
-    val browseId: String get() = "VL$playlistId"
+    val browseId: String get() = browseOverride ?: "VL$playlistId"
 }
 
 /**
