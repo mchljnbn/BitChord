@@ -45,9 +45,9 @@ internal fun timedLyrics(page: JsonObject): List<LyricLine>? {
         val text = (line["lyricLine"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (text.isEmpty()) return@mapNotNull null
         val cue = line["cueRange"] as? JsonObject
-        val start = (cue.get("startTimeMilliseconds") as? JsonPrimitive)
+        val start = (cue?.get("startTimeMilliseconds") as? JsonPrimitive)
             ?.contentOrNull?.toLongOrNull() ?: return@mapNotNull null
-        val end = (cue.get("endTimeMilliseconds") as? JsonPrimitive)
+        val end = (cue?.get("endTimeMilliseconds") as? JsonPrimitive)
             ?.contentOrNull?.toLongOrNull()
         LyricLine(start, text, sungUntilMs = end)
     }.sortedBy { it.timeMs }.takeIf { it.isNotEmpty() }
