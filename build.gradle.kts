@@ -1,8 +1,20 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
-// AGP 9.3 bundles an R8 that reads Kotlin 2.4 metadata, so the old explicit
-// `com.android.tools:r8` override is gone: overriding a newer AGP with the old
-// 8.13 R8 was what produced the "error occurred when parsing kotlin metadata"
-// warnings in release builds.
+//
+// AGP stays on the newest 8.x line for now. AGP 9 rejects the `kotlin-android`
+// plugin and also forbids applying `kotlin-multiplatform` alongside
+// `com.android.library`, which this project's shared modules still use; the
+// full AGP 9 migration is a separate change. AGP 8.13.2 is the latest 8.x and
+// works with Kotlin 2.4, but its bundled R8 only understands Kotlin 2.3
+// metadata, so override D8/R8 with a version that reads Kotlin 2.4 output.
+buildscript {
+    repositories {
+        google()
+    }
+    dependencies {
+        classpath("com.android.tools:r8:9.5.34")
+    }
+}
+
 /*
  * The version of the phone app and of the watch app that ships inside it, in
  * one place. The watch has to move with the phone: it is installed and updated
@@ -37,8 +49,8 @@ extra["bitchordVersionName"] = "1.10.1"
 extra["bitchordBetaSuffix"] = ""
 
 plugins {
-    id("com.android.application") version "9.3.1" apply false
-    id("com.android.library") version "9.3.1" apply false
+    id("com.android.application") version "8.13.2" apply false
+    id("com.android.library") version "8.13.2" apply false
     id("org.jetbrains.kotlin.android") version "2.4.21" apply false
     id("org.jetbrains.kotlin.multiplatform") version "2.4.21" apply false
     id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
