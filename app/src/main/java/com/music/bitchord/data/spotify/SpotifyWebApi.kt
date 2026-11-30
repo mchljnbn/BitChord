@@ -56,31 +56,49 @@ object SpotifyWebApi {
     suspend fun currentUser(): SpotifyUserProfile =
         decode<SpotifyUserProfile>(call("GET", url("v1", "me")))
 
-    suspend fun playlists(offset: Int = 0, limit: Int = 50): List<SpotifyPlaylistFull> {
+    suspend fun playlists(offset: Int = 0, limit: Int = 50): List<SpotifyPlaylistFull> =
+        playlistsPage(offset, limit).items
+
+    private suspend fun playlistsPage(offset: Int, limit: Int): Paged<SpotifyPlaylistFull> {
         val page = decode<Paged<PlaylistWire>>(
             call(
                 "GET",
                 url("v1", "me", "playlists", query = mapOf("offset" to offset, "limit" to limit)),
             ),
         )
-        return page.items.map { it.toFull() }
+        return Paged(
+            items = page.items.map { it.toFull() },
+            total = page.total,
+            offset = page.offset,
+            limit = page.limit,
+            next = page.next,
+        )
     }
 
     suspend fun allPlaylists(onPage: (List<SpotifyPlaylistFull>) -> Unit = {}): List<SpotifyPlaylistFull> =
-        collectPages(50, { offset, limit -> playlists(offset, limit) }, onPage)
+        collectPages(50, { offset, limit -> playlistsPage(offset, limit) }, onPage)
 
-    suspend fun savedTracks(offset: Int = 0, limit: Int = 50): List<SpotifyTrackFull> {
+    suspend fun savedTracks(offset: Int = 0, limit: Int = 50): List<SpotifyTrackFull> =
+        savedTracksPage(offset, limit).items
+
+    private suspend fun savedTracksPage(offset: Int, limit: Int): Paged<SpotifyTrackFull> {
         val page = decode<Paged<SavedTrackWire>>(
             call(
                 "GET",
                 url("v1", "me", "tracks", query = mapOf("offset" to offset, "limit" to limit)),
             ),
         )
-        return page.items.map { it.track }
+        return Paged(
+            items = page.items.map { it.track },
+            total = page.total,
+            offset = page.offset,
+            limit = page.limit,
+            next = page.next,
+        )
     }
 
     suspend fun allSavedTracks(onPage: (List<SpotifyTrackFull>) -> Unit = {}): List<SpotifyTrackFull> =
-        collectPages(50, { offset, limit -> savedTracks(offset, limit) }, onPage)
+        collectPages(50, { offset, limit -> savedTracksPage(offset, limit) }, onPage)
 
     // ---- Playlists ----------------------------------------------------------
 

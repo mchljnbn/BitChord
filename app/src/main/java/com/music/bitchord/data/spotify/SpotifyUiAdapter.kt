@@ -335,6 +335,6 @@ object SpotifyUiAdapter {
         browseId = SPOTIFY_PAGE_PREFIX + id,
     )
 
-    private fun List<SpotifyImage>.largestUrl(): String? =
-        maxByOrNull { (it.width ?: 0) * (it.height ?: 0) }?.url?.takeIf { it.isNotBlank() }
+    private fun List<SpotifyImage>?.largestUrl(): String? =
+        this?.maxByOrNull { (it.width ?: 0) * (it.height ?: 0) }?.url?.takeIf { it.isNotBlank() }
 }

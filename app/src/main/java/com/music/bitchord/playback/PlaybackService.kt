@@ -570,7 +570,7 @@ class PlaybackService : MediaLibraryService() {
                     videoId = null,
                     browseId = SPOTIFY_PAGE_PREFIX + SpotifyLibrary.LIKED_ID,
                 )
-                liked + SpotifyUiAdapter.userPlaylists().getOrNull().orEmpty().map {
+                listOf(liked) + SpotifyUiAdapter.userPlaylists().getOrNull().orEmpty().map {
                     ShelfItem(
                         title = it.title,
                         subtitle = it.subtitle,
@@ -10592,7 +10592,8 @@ class PlaybackService : MediaLibraryService() {
     private fun ShelfItem.toMediaItemOrNull(): MediaItem? {
         val vid = videoId
         if (vid != null) {
-            if (vid.isUnresolvedSpotify ||
+            if (vid.startsWith(SPOTIFY_PENDING_PREFIX) ||
+                vid.startsWith(SPOTIFY_MISSING_PREFIX) ||
                 (isSpotifyId(vid) && !vid.startsWith(SPOTIFY_TRACK_PREFIX))
             ) return null
             val song = Song(
@@ -10625,7 +10626,8 @@ class PlaybackService : MediaLibraryService() {
 
     private fun ShelfItem.toSongOrNull(): Song? {
         val id = videoId ?: return null
-        if (id.isUnresolvedSpotify ||
+        if (id.startsWith(SPOTIFY_PENDING_PREFIX) ||
+            id.startsWith(SPOTIFY_MISSING_PREFIX) ||
             (isSpotifyId(id) && !id.startsWith(SPOTIFY_TRACK_PREFIX))
         ) return null
         return Song(

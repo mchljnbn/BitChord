@@ -33,6 +33,16 @@ val lastfmSecret: String = (
         ?: System.getenv("LASTFM_SECRET")
         ?: ""
     ).trim()
+val spotifyClientId: String = (
+    localProps.getProperty("SPOTIFY_CLIENT_ID")
+        ?: System.getenv("SPOTIFY_CLIENT_ID")
+        ?: ""
+    ).trim()
+val spotifyRedirectUri: String = (
+    localProps.getProperty("SPOTIFY_REDIRECT_URI")
+        ?: System.getenv("SPOTIFY_REDIRECT_URI")
+        ?: "com.music.bitchord.spotify://callback"
+    ).trim()
 
 /*
  * Where Listen Together's party server lives. Not a credential — it is a public
@@ -98,6 +108,16 @@ android {
         // Last.fm credentials are supplied locally and never committed.
         buildConfigField("String", "LASTFM_API_KEY", "\"${lastfmApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         buildConfigField("String", "LASTFM_SECRET", "\"${lastfmSecret.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+        buildConfigField(
+            "String",
+            "SPOTIFY_CLIENT_ID",
+            "\"${spotifyClientId.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
+            "SPOTIFY_REDIRECT_URI",
+            "\"${spotifyRedirectUri.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
         buildConfigField(
             "String",
             "LISTEN_TOGETHER_SERVER",
@@ -440,6 +460,11 @@ dependencies {
     implementation("com.google.protobuf:protobuf-javalite:4.35.0")
     implementation("org.mozilla:rhino:1.8.1")
     implementation("org.mozilla:rhino-engine:1.8.1")
+
+    // ---- Spotify App Remote (the shared phone source is compiled into TV too) ----
+    // Keep in sync with app/build.gradle.kts: SpotifyRemoteController references this SDK.
+    implementation(files("../app/libs/spotify-app-remote-release-0.8.0.aar"))
+    implementation("com.google.code.gson:gson:2.11.0")
 
     // ---- Auth/session storage ----
     implementation("androidx.security:security-crypto:1.1.0-alpha06")

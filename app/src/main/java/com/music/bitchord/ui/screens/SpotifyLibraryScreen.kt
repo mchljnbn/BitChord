@@ -126,7 +126,7 @@ fun SpotifyLibraryScreen(
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
                     account?.let { profile ->
                         Text(
-                            text = profile.displayName ?: profile.email.orEmpty(),
+                            text = profile.name.ifBlank { profile.email },
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )

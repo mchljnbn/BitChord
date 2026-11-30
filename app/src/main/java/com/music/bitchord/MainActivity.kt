@@ -967,6 +967,8 @@ private fun BitChordApp(
         navigator.reset(AppRoute.Settings, AppRoute.ListenTogether)
         JamInviteLink.handled()
     }
+    val spotifyState by SpotifySession.state.collectAsStateWithLifecycle()
+    val spotifySignedIn = spotifyState is SpotifySession.State.SignedIn
     LaunchedEffect(spotifySignedIn, activeJamInviteCode) {
         if (spotifySignedIn && activeJamInviteCode != null) {
             navigator.pushAll(AppRoute.Settings, AppRoute.ListenTogether)
@@ -983,18 +985,7 @@ private fun BitChordApp(
     }
     val account by viewModel.account.collectAsStateWithLifecycle()
     // Account screens show the one Spotify account, not a YouTube identity.
-    val spotifyState by SpotifySession.state.collectAsStateWithLifecycle()
-    val spotifyProfile by SpotifySession.account.collectAsStateWithLifecycle()
-    val spotifyAccount = remember(spotifyProfile) {
-        spotifyProfile?.let { profile ->
-            Account(
-                name = profile.displayName ?: profile.email.orEmpty(),
-                email = profile.email.orEmpty(),
-                thumbnailUrl = profile.avatarUrl,
-            )
-        }
-    }
-    val spotifySignedIn = spotifyState is SpotifySession.State.SignedIn
+    val spotifyAccount by SpotifySession.account.collectAsStateWithLifecycle()
     val selectedChannelName by viewModel.selectedChannelName.collectAsStateWithLifecycle()
     val googleAccounts by viewModel.googleAccounts.collectAsStateWithLifecycle()
     val activeAccountId by viewModel.activeAccountId.collectAsStateWithLifecycle()

@@ -3269,7 +3269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
         viewModelScope.launch {
             val context = getApplication<Application>()
-            val detail = runCatching { SpotifyUiAdapter.catalogueDetail(browseId, context) }
+            val detail = SpotifyUiAdapter.catalogueDetail(browseId, context)
                 .getOrElse {
                     setSpotifyCatalogueError(browseId, it.message ?: text(R.string.failed))
                     return@launch
