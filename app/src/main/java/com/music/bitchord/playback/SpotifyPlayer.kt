@@ -93,10 +93,15 @@ internal class SpotifyPlayer(
                 .setIsSeekable(true)
                 .build()
         }
+        val safeState = when {
+            playerError != null -> Player.STATE_IDLE
+            items.isEmpty() && playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED -> Player.STATE_IDLE
+            else -> playbackState
+        }
         val builder = State.Builder()
             .setAvailableCommands(commands)
             .setPlayWhenReady(playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaybackState(if (playerError != null) Player.STATE_IDLE else playbackState)
+            .setPlaybackState(safeState)
             .setPlaylist(playlist)
             .setCurrentMediaItemIndex(if (items.isEmpty()) C.INDEX_UNSET else constrainedIndex)
             .setContentPositionMs { positionMs.coerceAtLeast(0L) }
@@ -110,8 +115,13 @@ internal class SpotifyPlayer(
         this.playWhenReady = playWhenReady
         if (playWhenReady) {
             playerError = null
-            if (playbackState == Player.STATE_IDLE && items.isNotEmpty()) loadCurrent(positionMs.toInt(), true)
-            else runCatching { NativeBridge.play() }
+            if (items.isEmpty()) {
+                this.playWhenReady = false
+            } else if (playbackState == Player.STATE_IDLE) {
+                loadCurrent(positionMs.toInt(), true)
+            } else {
+                runCatching { NativeBridge.play() }
+            }
         } else {
             runCatching { NativeBridge.pause() }
         }
@@ -120,7 +130,9 @@ internal class SpotifyPlayer(
     }
 
     override fun handlePrepare(): ListenableFuture<*> {
-        if (playbackState == Player.STATE_IDLE) playbackState = Player.STATE_BUFFERING
+        if (playbackState == Player.STATE_IDLE) {
+            playbackState = if (items.isEmpty()) Player.STATE_IDLE else Player.STATE_BUFFERING
+        }
         invalidateState()
         return Futures.immediateVoidFuture()
     }

@@ -356,7 +356,7 @@ object AudioCache {
     fun discard(uri: Uri, keepComplete: Boolean = false) {
         val exact = keyFactory.buildCacheKey(DataSpec(uri))
         val about = mediaIdIn(uri)
-        val family = uri.getQueryParameter("v")?.let { videoId ->
+        val family = uri.takeIf { it.isHierarchical }?.getQueryParameter("v")?.let { videoId ->
             cache.keys.filter { it == videoId || it.startsWith("$videoId#") }
         } ?: emptyList()
         (family + exact).distinct().forEach { key ->
@@ -453,11 +453,11 @@ object AudioCache {
 
     private val keyFactory = CacheKeyFactory { spec ->
         val key = phoneKey(spec)
-        if (spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
+        if (spec.uri.isHierarchical && spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
     }
 
     private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =
-        spec.uri.getQueryParameter("v")
+        spec.uri.takeIf { it.isHierarchical }?.getQueryParameter("v")
             // A YouTube id can name several different recordings on disk: the
             // Opus rendition YouTube serves, whatever a source ranked above it
             // hands over instead — see [SourceResolver.substituteForYouTube] —
@@ -494,7 +494,7 @@ object AudioCache {
             // for cross-source matching, and the same track queued from a row
             // that spelled either of them differently would then occupy a
             // second copy of itself on disk.
-            ?: spec.uri.takeIf { it.authority == "source" }?.let { uri ->
+            ?: spec.uri.takeIf { it.isHierarchical && it.authority == "source" }?.let { uri ->
                 val source = uri.getQueryParameter("s")
                 val track = uri.getQueryParameter("t")
                 if (source != null && track != null) {
