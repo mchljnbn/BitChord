@@ -281,12 +281,17 @@ internal object SoloistEngine {
                 repeat(8) { attempt ->
                     var accepted = false
                     var retry = false
+                    var retryAfterMs = 0L
                     client.newCall(request).execute().use { response ->
                         if (response.isSuccessful) {
                             accepted = true
                         } else {
                             val detail = response.body?.string().orEmpty()
-                            retry = response.code == 404 || response.code == 410
+                            retry = response.code == 404 || response.code == 410 || response.code == 429
+                            if (response.code == 429) {
+                                val retryAfterSec = response.header("Retry-After")?.toLongOrNull()
+                                retryAfterMs = ((retryAfterSec ?: 2L) * 1000L).coerceIn(1_000L, 15_000L)
+                            }
                             val message = "Spotify playback failed (HTTP ${response.code}): $detail"
                             Log.w(TAG, message)
                             if (!retry || attempt == 7) _state.value = _state.value.copy(error = message)
@@ -299,7 +304,8 @@ internal object SoloistEngine {
                         return@withContext true
                     }
                     if (!retry || attempt == 7) return@withContext false
-                    delay(minOf(750L * (attempt + 1), 3_000L))
+                    val backoff = if (retryAfterMs > 0) retryAfterMs else minOf(750L * (attempt + 1), 3_000L)
+                    delay(backoff)
                 }
                 false
             } catch (t: Throwable) {
