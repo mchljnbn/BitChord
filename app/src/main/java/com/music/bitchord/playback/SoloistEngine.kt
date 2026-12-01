@@ -46,8 +46,8 @@ internal object SoloistEngine {
     @Volatile private var launchInProgress = false
 
     private val deviceLine = Regex("""device_id=([0-9a-f-]{8,})""")
-    private val socketLine = Regex("""websocket server listening on 127\\.0\\.0\\.1:(\\d+)""")
-    private val zeroconfLine = Regex("""ZeroConf service on port (\\d+) path (\\S+)""")
+    private val socketLine = Regex("""websocket server listening on 127\.0\.0\.1:(\d+)""")
+    private val zeroconfLine = Regex("""ZeroConf service on port (\d+) path (\S+)""")
 
     fun init(context: Context) {
         app = context.applicationContext
@@ -161,7 +161,7 @@ internal object SoloistEngine {
     }
 
     private fun connect(port: Int) {
-        val request = Request.Builder().url("ws://127.0.0.1:$port").build()
+        val request = Request.Builder().url("ws://localhost:$port").build()
         socket = client.newWebSocket(request, object : okhttp3.WebSocketListener() {
             override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
                 Log.i(TAG, "Connected to Soloist control socket")
@@ -231,7 +231,7 @@ internal object SoloistEngine {
             val token = SpotifySession.accessToken() ?: return@withContext false
             if (uris.isEmpty() || index !in uris.indices) return@withContext false
             val body = JSONObject()
-                .put("uris", JSONArray().apply { uris.forEach(::put) })
+                .put("uris", JSONArray().apply { uris.forEach { put(it) } })
                 .put("offset", JSONObject().put("position", index))
                 .put("position_ms", positionMs.coerceAtLeast(0L))
             val request = Request.Builder()
