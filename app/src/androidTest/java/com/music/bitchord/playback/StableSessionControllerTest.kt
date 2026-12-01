@@ -194,6 +194,7 @@ class StableSessionControllerTest {
         assertEquals(item.mediaId, onMain { spotify.currentMediaItem?.mediaId })
         assertTrue("Spotify delegate must receive play", spotify.playing)
         assertFalse("local Exo delegate must remain paused", local.playing)
+        assertEquals("inactive Exo deck must not retain Spotify catalogue rows", 0, onMain { local.mediaItemCount })
     }
 
     @Test
@@ -213,6 +214,7 @@ class StableSessionControllerTest {
         assertTrue(routed.isSpotifyActive)
         assertEquals(item.mediaId, onMain { spotify.currentMediaItem?.mediaId })
         assertFalse("restored Spotify row must not leave local deck playing", local.playing)
+        assertEquals("restored Spotify queue must be removed from ExoPlayer", 0, onMain { local.mediaItemCount })
     }
 
     @Test
