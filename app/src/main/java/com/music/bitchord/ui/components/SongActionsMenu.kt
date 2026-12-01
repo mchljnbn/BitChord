@@ -177,6 +177,9 @@ fun SongActionsMenu(
      * the player passes one only while Automix is on.
      */
     onAutomixOverview: (() -> Unit)? = null,
+    /** Opens the first-party Spotify Soloist setup from the player's overflow menu. */
+    onSoloistSetup: (() -> Unit)? = null,
+    soloistConfigured: Boolean = false,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -386,7 +389,7 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null || onSoloistSetup != null) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -413,6 +416,15 @@ fun SongActionsMenu(
                 ActionRow(
                     icon = SfIcons.Sliders,
                     label = stringResource(R.string.lyrics_offset),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onSoloistSetup?.let {
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = "Spotify playback setup",
+                    value = if (soloistConfigured) "Configure" else "Client ID required",
                     accent = palette.accent,
                     onClick = it,
                 )
