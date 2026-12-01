@@ -88,6 +88,28 @@ internal class SpotifyPlayer(
         }
     }
 
+    /** Called when StableSessionPlayer hands the active queue to Spotify. */
+    fun adoptPlayback(
+        shouldPlay: Boolean,
+        positionMs: Long,
+        startNow: Boolean = true,
+        mediaItemIndex: Int? = null,
+    ) {
+        playWhenReady = shouldPlay
+        this.positionMs = positionMs.coerceAtLeast(0L)
+        mediaItemIndex?.takeIf { it in items.indices }?.let { currentIndex = it }
+        if (items.isNotEmpty() && startNow) loadCurrent(this.positionMs, shouldPlay)
+        else invalidateState()
+    }
+
+    /** Called when the session leaves Spotify for a local source. */
+    fun suspendForLocalPlayback() {
+        playWhenReady = false
+        SoloistEngine.pause()
+        playbackState = if (items.isNotEmpty()) Player.STATE_READY else Player.STATE_IDLE
+        invalidateState()
+    }
+
     override fun getState(): State {
         if (released) return State.Builder().build()
         val index = currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
