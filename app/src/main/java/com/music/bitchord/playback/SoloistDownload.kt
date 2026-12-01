@@ -39,7 +39,7 @@ internal object SoloistDownload {
                     prefs.edit().putLong("last_checked", System.currentTimeMillis()).apply()
                     return@withContext true
                 }
-                check(response.isSuccessful) { "Spotify Soloist download failed (HTTP \${response.code})" }
+                check(response.isSuccessful) { "Spotify Soloist download failed (HTTP ${response.code})" }
                 val body = response.body ?: error("Spotify returned an empty Soloist archive")
                 val temp = File(SoloistRuntime.home(context).apply { mkdirs() }, "soloist.download")
                 check(untar(GZIPInputStream(body.byteStream()), temp)) {
@@ -52,7 +52,7 @@ internal object SoloistDownload {
                     .putLong("last_checked", System.currentTimeMillis())
                     .putString("last_modified", response.header("Last-Modified"))
                     .apply()
-                Log.i(TAG, "Installed Spotify Soloist (\${target.length()} bytes)")
+                Log.i(TAG, "Installed Spotify Soloist (${target.length()} bytes)")
                 true
             }
         } catch (t: Throwable) {
