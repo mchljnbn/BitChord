@@ -200,7 +200,7 @@ android {
     sourceSets {
         getByName("main") {
             java.directories += "../wearos/protocol"
-            jniLibs.srcDir(soloistJniRoot)
+            jniLibs.srcDir(soloistJniRoot.get().asFile)
         }
     }
 
