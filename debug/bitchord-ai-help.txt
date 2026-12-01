@@ -1,0 +1,58 @@
+# BitChord Spotify Playback Debug - Help for AI Agent
+
+## Context
+- Repo: https://github.com/mchljnbn/BitChord
+- Branch: `spotify-only`
+- Local checkout: `/root/BitChord-spotify`
+- Read-only Square reference (player/source to learn from): `/root/Square-reference`
+  - Square playback: `/root/Square-reference/app/src/main/java/dev/lelonio/square/playback/*`
+  - Square NativeBridge: `/root/Square-reference/app/src/main/java/dev/lelonio/square/nativecore/NativeBridge.kt`
+  - Square native core: `/root/Square-reference/native/src/*`, `/root/Square-reference/native/vendor/librespot-*`
+- Device: Infinix X6885, ADB `192.168.1.9:39571` (may change), package `com.dev.bitchord` (dev debug).
+- Constraint: DO NOT run local Gradle/Android builds. CI is source of truth. Push fixes to `spotify-only`, monitor GitHub Actions, delete transient failed runs as needed.
+
+## Goal
+Make Spotify playback work in BitChord while preserving BitChord UI/UX. BitChord was originally YT Music based; we removed YT and integrated Spotify. The user requested replacing the old Spotify App Remote/Web API Connect playback with **Square’s player approach** (librespot/native engine) while keeping BitChord UI.
+
+## What was done
+- Square-style login/onboarding added (keymaster/librespot loopback `127.0.0.1:5588`, hardcoded Square client ID for that flow as requested, Web API Client ID step).
+- Playback rows use `spotify:track:<id>` (`SPOTIFY_TRACK_PREFIX`).
+- Replaced SpotifyPlayer with librespot-backed player using Square NativeBridge/native core:
+  - `app/src/main/java/com/music/bitchord/playback/SpotifyPlayer.kt`
+  - `app/src/main/java/com/music/bitchord/playback/NativePlayerEngine.kt`
+  - `app/src/main/java/com/music/bitchord/playback/NativeAudioOutput.kt`
+  - `app/src/main/java/dev/lelonio/square/nativecore/NativeBridge.kt`
+  - `native/` Rust core/vendor copied/adapted from Square
+- `StableSessionPlayer` remains the MediaSession facade; it should route Spotify items to SpotifyPlayer and local items to ExoPlayer delegate.
+- CI/build updated for cargo-ndk/Rust/NDK.
+
+## Observed problems
+1. **Crashes on non-hierarchical Spotify URIs** in recovery/cache paths. `spotify:track:*` is an opaque URI; `Uri.getQueryParameter()` throws `UnsupportedOperationException: This isn't a hierarchical URI`.
+   - Fixed sites include `PlaybackService.fallbackFailedAlternativeToYouTube`, AudioCache guards, PlaybackService recoverFrom Spotify short-circuit, SpotifyPlayer empty-playlist state. But there may be more.
+2. **Spotify playback still not working / errors**. Logcat previously showed `squarecore: this device asks to play` before an error/recovery path. ExoPlayer playbackListener/onPlayerError triggered recoverFrom for Spotify items, indicating Spotify items/errors may still pass through ExoPlayer paths or be mishandled.
+3. **Current debug capture**: see `bitchord-debug-logcat.txt` (fresh launch capture). Reproduce by tapping a Spotify track and check for AndroidRuntime/FATAL, SpotifyPlayer, NativePlayerEngine, NativeBridge, squarecore, librespot, PlaybackService errors.
+
+## Key files to inspect
+- `app/src/main/java/com/music/bitchord/playback/PlaybackService.kt` - large; has ExoPlayer listener/recovery/resolve logic. Check for spotify:track: handling and ExoPlayer being given Spotify URIs.
+- `app/src/main/java/com/music/bitchord/playback/StableSessionPlayer.kt` - routes between local ExoPlayer and SpotifyPlayer.
+- `app/src/main/java/com/music/bitchord/playback/SpotifyPlayer.kt` - SimpleBasePlayer backed by NativeBridge.
+- `app/src/main/java/com/music/bitchord/playback/NativePlayerEngine.kt` - starts NativeBridge/librespot.
+- `app/src/main/java/com/music/bitchord/playback/NativeAudioOutput.kt` - AudioTrack sink for native PCM.
+- `app/src/main/java/dev/lelonio/square/nativecore/NativeBridge.kt` - JNI bridge to Rust core.
+- `native/src/` and `native/vendor/librespot-*` - Rust engine.
+- `app/src/main/java/com/music/bitchord/playback/AudioCache.kt`
+- `app/src/main/java/com/music/bitchord/auth/SpotifySession.kt` - token/session.
+- Square reference equivalents under `/root/Square-reference`.
+
+## What to check/fix
+- Confirm StableSessionPlayer routes Spotify media items to SpotifyPlayer only; ExoPlayer should not resolve/play `spotify:track:*`.
+- Confirm NativePlayerEngine starts correctly with valid Spotify token/credentials/client ID; log failures clearly.
+- Confirm NativeBridge.loadQueue/play/pause/seek event flow matches Square’s expectations.
+- Audit all `Uri.getQueryParameter/getAuthority/pathSegments/lastPathSegment` etc. for non-hierarchical URI safety.
+- Keep BitChord UI unchanged. Do not use preview_url. Keep CanvasArtworkPlayer/motion art intact.
+- After fixes, push to `spotify-only`, monitor CI (Android Release APK, Check, TV), delete transient libusb 618 failures, and report status.
+
+## Useful log filters
+```bash
+adb logcat -v threadtime | grep -iE "AndroidRuntime|FATAL|SpotifyPlayer|NativePlayerEngine|NativeBridge|squarecore|librespot|PlaybackService|SpotifySession|UnsatisfiedLinkError|dlopen"
+```
