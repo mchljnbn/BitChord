@@ -172,7 +172,7 @@ internal object SoloistEngine {
         socket = client.newWebSocket(request, object : okhttp3.WebSocketListener() {
             override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
                 Log.i(TAG, "Connected to Soloist control socket")
-                webSocket.send(JSONObject().put("type", "command").put("command", "get_state").toString())
+                webSocket.send(JSONObject().put("type", "command").put("command", "get_queue").put("limit", 0).toString())
             }
 
             override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
