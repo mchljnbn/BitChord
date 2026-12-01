@@ -67,10 +67,17 @@ internal class SpotifyPlayer(
     }
 
     /** Called by StableSessionPlayer when Spotify becomes active. */
-    fun adoptPlayback(shouldPlay: Boolean, positionMs: Long, startNow: Boolean = true) {
+    fun adoptPlayback(
+        shouldPlay: Boolean,
+        positionMs: Long,
+        startNow: Boolean = true,
+        mediaItemIndex: Int? = null,
+    ) {
         playWhenReady = shouldPlay
+        this.positionMs = positionMs.coerceAtLeast(0L)
+        mediaItemIndex?.takeIf { it in items.indices }?.let { currentIndex = it }
         if (items.isNotEmpty()) {
-            if (startNow) loadCurrent(positionMs.coerceAtLeast(0L).toInt(), shouldPlay)
+            if (startNow) loadCurrent(this.positionMs.toInt(), shouldPlay)
             else invalidateState()
         } else {
             invalidateState()
