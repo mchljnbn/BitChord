@@ -40,7 +40,7 @@ internal object SoloistAudio {
             try {
                 DataInputStream(BufferedInputStream(FileInputStream(fifo), 64 * 1024)).use(::pump)
             } catch (t: Throwable) {
-                if (!Thread.currentThread().isInterrupted) Log.w(TAG, "PCM reader stopped: \${t.message}")
+                if (!Thread.currentThread().isInterrupted) Log.w(TAG, "PCM reader stopped: ${t.message}")
             } finally {
                 runCatching { track?.pause(); track?.flush(); track?.release() }
                 track = null
@@ -111,7 +111,7 @@ internal object SoloistAudio {
                         isFloat = length >= 12 && b.int == 2
                     }
                     ensureTrack()
-                    Log.i(TAG, "Soloist PCM: $sampleRate Hz, $channels channels, \${if (isFloat) "float" else "16-bit"}")
+                    Log.i(TAG, "Soloist PCM: $sampleRate Hz, $channels channels, ${if (isFloat) "float" else "16-bit"}")
                 }
                 'A' -> {
                     if (length > data.size) {
