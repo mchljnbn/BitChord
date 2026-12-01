@@ -10148,7 +10148,9 @@ class PlaybackService : MediaLibraryService() {
             // throws "Player is accessed on the wrong thread" and makes
             // Android's MediaResumeListener reject this session.
             val restored = withContext(Dispatchers.Main) {
-                val activePlayer = player
+                // Prefer the session facade: its queue/position follow the
+                // active Spotify or local deck rather than the inactive Exo deck.
+                val activePlayer: Player? = sessionFacade ?: player
                 if (activePlayer != null && activePlayer.mediaItemCount > 0) {
                     val count = activePlayer.mediaItemCount
                     val currentIndex = activePlayer.currentMediaItemIndex.coerceIn(0, count - 1)
