@@ -1,0 +1,268 @@
+package com.music.bitchord.playback
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import com.music.bitchord.auth.SpotifySession
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** Runs Spotify's official Soloist binary and exposes its local player controls. */
+internal object SoloistEngine {
+    private const val TAG = "Soloist"
+    private val client = OkHttpClient.Builder().pingInterval(20, TimeUnit.SECONDS).build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+    private val _state = MutableStateFlow(State())
+    val state = _state.asStateFlow()
+
+    data class State(
+        val running: Boolean = false,
+        val loggedIn: Boolean = false,
+        val active: Boolean = false,
+        val status: String = "idle",
+        val uri: String? = null,
+        val positionMs: Long = 0L,
+        val durationMs: Long = 0L,
+        val error: String? = null,
+    )
+
+    @Volatile private var app: Context? = null
+    @Volatile private var process: Process? = null
+    @Volatile private var socket: okhttp3.WebSocket? = null
+    @Volatile var deviceId: String? = null
+        private set
+    @Volatile private var launchInProgress = false
+
+    private val deviceLine = Regex("""device_id=([0-9a-f-]{8,})""")
+    private val socketLine = Regex("""websocket server listening on 127\\.0\\.0\\.1:(\\d+)""")
+    private val zeroconfLine = Regex("""ZeroConf service on port (\\d+) path (\\S+)""")
+
+    fun init(context: Context) {
+        app = context.applicationContext
+    }
+
+    suspend fun ensureStarted(): Boolean {
+        val context = app ?: return false
+        if (!SoloistRuntime.isSupported(context)) {
+            _state.value = _state.value.copy(error = "Spotify Soloist requires a 64-bit ARM device.")
+            return false
+        }
+        if (SoloistRuntime.key(context).isBlank()) {
+            _state.value = _state.value.copy(error = "Add your Spotify Soloist key in Settings before playing Spotify tracks.")
+            return false
+        }
+        if (process?.isAlive == true && deviceId != null) return true
+        if (!SoloistRuntime.isInstalled(context) && !SoloistDownload.fetch(context)) {
+            _state.value = _state.value.copy(error = "Could not download Spotify Soloist. Check your connection and try again.")
+            return false
+        }
+        start(context)
+        repeat(80) {
+            if (process?.isAlive == true && deviceId != null && socket != null) return true
+            if (process?.isAlive == false && !launchInProgress) return false
+            delay(250)
+        }
+        _state.value = _state.value.copy(error = "Spotify Soloist did not finish starting. Check its setup and try again.")
+        return false
+    }
+
+    @Synchronized
+    fun start(context: Context) {
+        app = context.applicationContext
+        if (process?.isAlive == true || launchInProgress) return
+        if (SoloistRuntime.key(context).isBlank() || !SoloistRuntime.isInstalled(context)) return
+        launchInProgress = true
+        thread(name = "bitchord-soloist-launch", isDaemon = true) {
+            try {
+                launch(context.applicationContext)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Could not start Spotify Soloist", t)
+                _state.value = _state.value.copy(error = t.message ?: "Could not start Spotify Soloist.")
+            } finally {
+                launchInProgress = false
+            }
+        }
+    }
+
+    private fun launch(context: Context) {
+        val dir = SoloistRuntime.install(context)
+        val fifo = File(context.cacheDir, "soloist-pcm")
+        SoloistAudio.open(fifo)
+        val builder = ProcessBuilder(
+            SoloistRuntime.command(context, dir) + listOf(
+                "-n", "BitChord",
+                "-D", File(dir, "data").absolutePath,
+                "-C", File(dir, "cache").absolutePath,
+                "-z", "512",
+                "-i", "100",
+                "-w", "127.0.0.1:0",
+                "-v",
+                "-k", SoloistRuntime.key(context),
+            ),
+        ).directory(dir).redirectErrorStream(true)
+        SoloistRuntime.environment(context, dir, builder.environment())
+        builder.environment()["SQUARE_PCM_FIFO"] = fifo.absolutePath
+        val running = builder.start()
+        process = running
+        _state.value = _state.value.copy(running = true, error = null)
+        Log.i(TAG, "Spotify Soloist process started")
+        running.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { raw ->
+                Log.i(TAG, raw)
+                deviceLine.find(raw)?.let { deviceId = it.groupValues[1] }
+                socketLine.find(raw)?.let { connect(it.groupValues[1].toInt()) }
+                zeroconfLine.find(raw)?.let {
+                    SoloistZeroConf.announce(context, it.groupValues[1].toInt(), it.groupValues[2])
+                }
+                if (raw.contains("logged in as")) {
+                    _state.value = _state.value.copy(loggedIn = true)
+                }
+            }
+        }
+        val exit = runCatching { running.waitFor() }.getOrNull()
+        Log.w(TAG, "Spotify Soloist exited: $exit")
+        if (process === running) {
+            process = null
+            socket?.close(1000, "Soloist stopped")
+            socket = null
+            deviceId = null
+            SoloistAudio.close()
+            SoloistZeroConf.withdraw(context)
+            _state.value = State(error = "Spotify Soloist stopped (exit code $exit).")
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        socket?.close(1000, "BitChord stopped Soloist")
+        socket = null
+        process?.let { running ->
+            running.destroy()
+            runCatching { running.waitFor(2, TimeUnit.SECONDS) }
+            if (running.isAlive) running.destroyForcibly()
+        }
+        process = null
+        deviceId = null
+        app?.let(SoloistZeroConf::withdraw)
+        SoloistAudio.close()
+        _state.value = State()
+    }
+
+    private fun connect(port: Int) {
+        val request = Request.Builder().url("ws://127.0.0.1:$port").build()
+        socket = client.newWebSocket(request, object : okhttp3.WebSocketListener() {
+            override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
+                Log.i(TAG, "Connected to Soloist control socket")
+                webSocket.send(JSONObject().put("type", "command").put("command", "get_state").toString())
+            }
+
+            override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                runCatching { acceptEvent(JSONObject(text)) }
+                    .onFailure { Log.w(TAG, "Could not parse Soloist event", it) }
+            }
+
+            override fun onFailure(webSocket: okhttp3.WebSocket, t: Throwable, response: okhttp3.Response?) {
+                Log.w(TAG, "Soloist control socket failed", t)
+                if (socket === webSocket) socket = null
+            }
+        })
+    }
+
+    private fun acceptEvent(event: JSONObject) {
+        when (event.optString("type")) {
+            "auth_state" -> _state.value = _state.value.copy(
+                loggedIn = event.optBoolean("logged_in"),
+                active = event.optBoolean("is_active", _state.value.active),
+            )
+            "state", "playback_state", "get_state" -> {
+                val item = event.optJSONObject("item")
+                val position = event.optJSONObject("position")
+                _state.value = _state.value.copy(
+                    loggedIn = true,
+                    active = event.optBoolean("is_active", _state.value.active),
+                    status = event.optString("status", _state.value.status),
+                    uri = item?.optString("uri")?.takeIf(String::isNotBlank),
+                    durationMs = item?.optJSONObject("decorations")?.optJSONObject("playback")
+                        ?.optLong("duration_ms") ?: item?.optLong("duration_ms") ?: _state.value.durationMs,
+                    positionMs = position?.optLong("position_ms") ?: _state.value.positionMs,
+                )
+            }
+            "track_changed" -> {
+                val item = event.optJSONObject("item")
+                _state.value = _state.value.copy(
+                    uri = item?.optString("uri")?.takeIf(String::isNotBlank),
+                    positionMs = 0L,
+                    durationMs = item?.optJSONObject("decorations")?.optJSONObject("playback")
+                        ?.optLong("duration_ms") ?: 0L,
+                )
+            }
+            "position_sync" -> event.optJSONObject("position")?.let { position ->
+                _state.value = _state.value.copy(positionMs = position.optLong("position_ms"))
+            }
+            "playback_changed" -> _state.value = _state.value.copy(
+                status = event.optString("status", _state.value.status),
+            )
+            "device_changed" -> _state.value = _state.value.copy(active = event.optBoolean("is_active"))
+            "error" -> Log.w(TAG, "Soloist: \${event.optString("message")}")
+        }
+    }
+
+    private fun command(name: String, vararg fields: Pair<String, Any>) {
+        val body = JSONObject().put("type", "command").put("command", name)
+        fields.forEach { (key, value) -> body.put(key, value) }
+        if (socket?.send(body.toString()) != true) Log.w(TAG, "No Soloist socket for command $name")
+    }
+
+    suspend fun playList(uris: List<String>, index: Int, positionMs: Long, paused: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
+            val device = deviceId ?: return@withContext false
+            val token = SpotifySession.accessToken() ?: return@withContext false
+            if (uris.isEmpty() || index !in uris.indices) return@withContext false
+            val body = JSONObject()
+                .put("uris", JSONArray().apply { uris.forEach(::put) })
+                .put("offset", JSONObject().put("position", index))
+                .put("position_ms", positionMs.coerceAtLeast(0L))
+            val request = Request.Builder()
+                .url("https://api.spotify.com/v1/me/player/play?device_id=\${Uri.encode(device)}")
+                .header("Authorization", "Bearer $token")
+                .put(body.toString().toRequestBody(jsonType))
+                .build()
+            try {
+                client.newCall(request).execute().use { response ->
+                    if (response.code != 204 && !response.isSuccessful) {
+                        val detail = response.body?.string().orEmpty()
+                        Log.e(TAG, "Spotify refused playback: HTTP \${response.code} $detail")
+                        return@withContext false
+                    }
+                }
+                if (paused) pause()
+                true
+            } catch (t: Throwable) {
+                Log.e(TAG, "Could not start playback on Soloist", t)
+                false
+            }
+        }
+
+    fun resume() = command("play")
+    fun pause() = command("pause")
+    fun next() = command("skip_next")
+    fun previous() = command("skip_prev")
+    fun seek(positionMs: Long) = command("seek", "position_ms" to positionMs.coerceAtLeast(0L))
+    fun setShuffle(enabled: Boolean) = command("set_shuffle", "enabled" to enabled)
+    fun setRepeat(mode: Int) {
+        command("set_repeat_track", "enabled" to (mode == androidx.media3.common.Player.REPEAT_MODE_ONE))
+        command("set_repeat_context", "enabled" to (mode == androidx.media3.common.Player.REPEAT_MODE_ALL))
+    }
+}
