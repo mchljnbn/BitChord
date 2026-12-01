@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.net.URL
 import java.security.MessageDigest
 import java.io.FileInputStream
 
@@ -121,7 +122,7 @@ val downloadSoloistRuntime by tasks.registering {
         val destination = output.get().asFile.apply { mkdirs() }
         soloistRuntimeLibraries.forEach { library ->
             val target = destination.resolve(library)
-            val source = java.net.URL(
+            val source = URL(
                 "https://raw.githubusercontent.com/Lelonio/Square/$soloistRuntimeRevision/app/src/soloist/jniLibs/arm64-v8a/$library",
             )
             source.openStream().use { input -> target.outputStream().use { outputStream -> input.copyTo(outputStream) } }
