@@ -43,8 +43,8 @@ internal class StableSessionPlayer(
     /**
      * The official Spotify playback player, when the service has one. A Spotify
      * [MediaItem] is routed to it; every other row keeps the existing local
-     * Media3 delegate. Both players hold the same queue so a route change never
-     * shows a different running order to the controller.
+     * Media3 delegate. The facade exposes the active queue, while the inactive
+     * ExoPlayer deck is kept free of Spotify catalogue items.
      */
     private val spotify: Player? = null,
 ) : SimpleBasePlayer(looper) {
@@ -191,7 +191,11 @@ internal class StableSessionPlayer(
         }
     }
 
-    /** Keeps whichever player is not the delegate in step with queue edits. */
+    /**
+     * Keeps the inactive backend safe for a later handoff. While local playback
+     * is active, its queue is mirrored to Spotify. While Spotify is active, the
+     * ExoPlayer deck is cleared rather than given catalogue URIs to resolve.
+     */
     private fun mirrorToInactive(edit: (Player) -> Unit) {
         val inactive = if (spotifyActive) localDelegate else spotify ?: return
         if (inactive === delegate) return
