@@ -10142,24 +10142,30 @@ class PlaybackService : MediaLibraryService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
-            // 1. If player currently holds items in its queue, resume from it
-            val activePlayer = player
-            if (activePlayer != null && activePlayer.mediaItemCount > 0) {
-                // A head unit gets the same bounded window used for queue
-                // restoration, not a multi-megabyte Binder payload of thousands
-                // of fully-described MediaItems.
-                val count = activePlayer.mediaItemCount
-                val currentIndex = activePlayer.currentMediaItemIndex.coerceIn(0, count - 1)
-                val window = LastPlayed.window(count, currentIndex)
-                val currentItems = window.map { activePlayer.getMediaItemAt(it) }
-                val startIndex = currentIndex - window.first
-                val startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
-                return@future MediaSession.MediaItemsWithStartPosition(
-                    ImmutableList.copyOf(currentItems),
-                    startIndex,
-                    startPositionMs,
-                )
+            // ExoPlayer is application-looper confined. Snapshot its queue on
+            // the main thread before doing the potentially slower fallbacks
+            // below on IO; reading mediaItemCount/currentPosition here on IO
+            // throws "Player is accessed on the wrong thread" and makes
+            // Android's MediaResumeListener reject this session.
+            val restored = withContext(Dispatchers.Main) {
+                val activePlayer = player
+                if (activePlayer != null && activePlayer.mediaItemCount > 0) {
+                    val count = activePlayer.mediaItemCount
+                    val currentIndex = activePlayer.currentMediaItemIndex.coerceIn(0, count - 1)
+                    val window = LastPlayed.window(count, currentIndex)
+                    val currentItems = window.map { activePlayer.getMediaItemAt(it) }
+                    val startIndex = currentIndex - window.first
+                    val startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
+                    MediaSession.MediaItemsWithStartPosition(
+                        ImmutableList.copyOf(currentItems),
+                        startIndex,
+                        startPositionMs,
+                    )
+                } else {
+                    null
+                }
             }
+            if (restored != null) return@future restored
 
             // 2. Fallback to local downloaded songs (offline-ready). Capped, as is
             // the device library below: this answers a headset's play button
