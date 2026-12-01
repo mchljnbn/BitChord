@@ -3631,11 +3631,12 @@ class PlaybackService : MediaLibraryService() {
         val request = BoundedContextRequests.take(requestToken) ?: return
         val result = prepareBoundedContext(request) ?: return
         val exoPlayer = player ?: return
+        val target = sessionFacade ?: exoPlayer
         crossfade?.cancelAutoMixVisual()
-        exoPlayer.setMediaItems(result.mediaItems, result.startIndex, result.startPositionMs)
+        target.setMediaItems(result.mediaItems, result.startIndex, result.startPositionMs)
         saveBoundedContextSnapshot(exoPlayer)
-        exoPlayer.prepare()
-        exoPlayer.play()
+        target.prepare()
+        target.play()
     }
 
     // Must run on the player/application thread. Does not set the player's queue.
@@ -7162,7 +7163,7 @@ class PlaybackService : MediaLibraryService() {
         )
         boundedEditState = BoundedQueueEdits.invalidateContext(boundedEditState)
         persistedQueueStart = 0
-        exoPlayer.setMediaItems(items, projected.currentIndex, projected.positionMs)
+        (sessionFacade ?: exoPlayer).setMediaItems(items, projected.currentIndex, projected.positionMs)
         startBoundedContinuationLoading(contextToken)
         return true
     }
