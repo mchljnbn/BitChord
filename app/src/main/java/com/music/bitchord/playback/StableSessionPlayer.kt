@@ -155,6 +155,15 @@ internal class StableSessionPlayer(
         if (wantSpotify == spotifyActive) return
         val shouldPlay = delegate.playWhenReady
         val at = delegate.currentPosition.coerceAtLeast(0L)
+        val targetIndex = item?.let { target ->
+            (0 until localDelegate.mediaItemCount).firstOrNull {
+                localDelegate.getMediaItemAt(it).mediaId == target.mediaId
+            }
+        }
+        android.util.Log.i(
+            "StableSessionPlayer",
+            "route id=${item?.mediaId} spotify=$wantSpotify active=$spotifyActive index=$targetIndex play=$shouldPlay",
+        )
         delegate.removeListener(relay)
         if (wantSpotify) {
             localDelegate.pause()
@@ -172,6 +181,7 @@ internal class StableSessionPlayer(
                     shouldPlay = true,
                     positionMs = at,
                     startNow = startRemoteNow,
+                    mediaItemIndex = targetIndex,
                 )
             } else {
                 next.play()
@@ -337,6 +347,10 @@ internal class StableSessionPlayer(
     ): ListenableFuture<*> {
         // The row that will play decides the backend. C.INDEX_UNSET means the
         // caller asked for the first row of a fresh queue.
+        android.util.Log.i(
+            "StableSessionPlayer",
+            "setMediaItems count=${mediaItems.size} index=$startIndex id=${mediaItems.getOrNull(if (startIndex == C.INDEX_UNSET) 0 else startIndex)?.mediaId}",
+        )
         val startingItem = if (startIndex == C.INDEX_UNSET) {
             mediaItems.firstOrNull()
         } else {
