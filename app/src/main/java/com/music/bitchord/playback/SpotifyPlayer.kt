@@ -48,6 +48,7 @@ internal class SpotifyPlayer(
     private var playbackState = Player.STATE_IDLE
     private var positionMs = 0L
     private var durationMs = C.TIME_UNSET
+    private var positionUpdatedAtMs = System.currentTimeMillis()
     private var shuffleModeEnabled = false
     private var repeatMode = Player.REPEAT_MODE_OFF
     private var playerError: PlaybackException? = null
@@ -64,6 +65,7 @@ internal class SpotifyPlayer(
                 if (matching >= 0) currentIndex = matching
                 if (state.uri != null && matching >= 0) {
                     positionMs = state.positionMs.coerceAtLeast(0L)
+                    positionUpdatedAtMs = System.currentTimeMillis()
                     if (state.durationMs > 0L) durationMs = state.durationMs
                     playbackState = when (state.status) {
                         "playing" -> Player.STATE_READY
@@ -102,6 +104,7 @@ internal class SpotifyPlayer(
     ) {
         playWhenReady = shouldPlay
         this.positionMs = positionMs.coerceAtLeast(0L)
+        this.positionUpdatedAtMs = System.currentTimeMillis()
         mediaItemIndex?.takeIf { it in items.indices }?.let { currentIndex = it }
         if (items.isNotEmpty() && startNow) loadCurrent(this.positionMs, shouldPlay)
         else invalidateState()
@@ -136,7 +139,14 @@ internal class SpotifyPlayer(
             .setPlaybackState(safeState)
             .setPlaylist(playlist)
             .setCurrentMediaItemIndex(if (items.isEmpty()) C.INDEX_UNSET else index)
-            .setContentPositionMs { positionMs.coerceAtLeast(0L) }
+            .setContentPositionMs {
+                val base = positionMs.coerceAtLeast(0L)
+                if (playWhenReady && safeState == Player.STATE_READY) {
+                    val elapsed = (System.currentTimeMillis() - positionUpdatedAtMs).coerceAtLeast(0L)
+                    val pos = base + elapsed
+                    if (durationMs != C.TIME_UNSET) pos.coerceAtMost(durationMs.coerceAtLeast(0L)) else pos
+                } else base
+            }
             .setShuffleModeEnabled(shuffleModeEnabled)
             .setRepeatMode(repeatMode)
             .setPlayerError(playerError)
@@ -214,6 +224,7 @@ internal class SpotifyPlayer(
         val sameTrack = target == currentIndex
         currentIndex = target
         this.positionMs = positionMs.coerceAtLeast(0L)
+        this.positionUpdatedAtMs = System.currentTimeMillis()
         if (sameTrack && queueLoaded) {
             SoloistEngine.seek(this.positionMs)
         } else {
@@ -238,6 +249,7 @@ internal class SpotifyPlayer(
         items.addAll(mediaItems)
         currentIndex = nextIndex
         positionMs = nextPosition
+        positionUpdatedAtMs = System.currentTimeMillis()
         durationMs = C.TIME_UNSET
         playerError = null
         if (!sameSelection) {
@@ -351,6 +363,7 @@ internal class SpotifyPlayer(
             if (ok) {
                 queueLoaded = true
                 positionMs = position.coerceAtLeast(0L)
+                positionUpdatedAtMs = System.currentTimeMillis()
                 playbackState = if (startPlaying) Player.STATE_BUFFERING else Player.STATE_READY
                 playWhenReady = startPlaying
             } else {
