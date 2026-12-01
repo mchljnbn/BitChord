@@ -209,7 +209,7 @@ fun SpotifyLibraryScreen(
             title = { Text("Spotify Soloist player") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("BitChord uses Spotify's own Soloist player for Spotify tracks. A Spotify Soloist Client ID is required.")
+                    Text("BitChord uses Spotify's own Soloist player for Spotify tracks. Open the dashboard, create or select your Soloist app, and copy its Client ID. Do not enter your Spotify password or client secret.")
                     OutlinedButton(onClick = {
                         runCatching { uriHandler.openUri("https://developer.spotify.com/dashboard/soloist") }
                     }) {
