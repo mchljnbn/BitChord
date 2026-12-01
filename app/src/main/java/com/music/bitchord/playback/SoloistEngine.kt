@@ -44,6 +44,7 @@ internal object SoloistEngine {
     @Volatile var deviceId: String? = null
         private set
     @Volatile private var launchInProgress = false
+    @Volatile private var launchThread: Thread? = null
 
     private val ansiColour = Regex("\u001B\\[[;\\d]*m")
     private val deviceLine = Regex("""device_id=([0-9a-f-]{8,})""")
@@ -87,7 +88,7 @@ internal object SoloistEngine {
         if (process?.isAlive == true || launchInProgress) return
         if (SoloistRuntime.key(context).isBlank() || !SoloistRuntime.isInstalled(context)) return
         launchInProgress = true
-        thread(name = "bitchord-soloist-launch", isDaemon = true) {
+        launchThread = thread(name = "bitchord-soloist-launch", isDaemon = true) {
             try {
                 launch(context.applicationContext)
             } catch (t: Throwable) {
@@ -99,6 +100,7 @@ internal object SoloistEngine {
                 _state.value = _state.value.copy(error = t.message ?: "Could not start Spotify Soloist.")
             } finally {
                 launchInProgress = false
+                launchThread = null
             }
         }
     }
@@ -157,12 +159,17 @@ internal object SoloistEngine {
     fun stop() {
         socket?.close(1000, "BitChord stopped Soloist")
         socket = null
-        process?.let { running ->
-            running.destroy()
-            runCatching { running.waitFor(2, TimeUnit.SECONDS) }
-            if (running.isAlive) running.destroyForcibly()
+        val running = process
+        running?.destroy()
+        if (running != null && runCatching { running.waitFor(2, TimeUnit.SECONDS) }.getOrDefault(false).not()) {
+            runCatching { running.destroyForcibly().waitFor(2, TimeUnit.SECONDS) }
         }
         process = null
+        launchThread?.takeIf { it !== Thread.currentThread() }?.let { worker ->
+            runCatching { worker.join(2_500) }
+        }
+        launchThread = null
+        launchInProgress = false
         deviceId = null
         app?.let { SoloistZeroConf.withdraw(it) }
         SoloistAudio.close()
