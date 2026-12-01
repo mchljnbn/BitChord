@@ -262,6 +262,7 @@ internal class StableSessionPlayer(
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         // A restored queue can already be on a Spotify row when the first
         // play command arrives; choose its backend before sending that command.
+        android.util.Log.i("StableSessionPlayer", "handleSetPlayWhenReady=$playWhenReady item=${delegate.currentMediaItem?.mediaId} spotifyActive=$spotifyActive")
         if (playWhenReady) routeTo(delegate.currentMediaItem)
         // play()/pause(), not the playWhenReady setter: SessionPlayer gives
         // play() a party-deferral and Cast path of its own.
@@ -270,6 +271,7 @@ internal class StableSessionPlayer(
     }
 
     override fun handlePrepare(): ListenableFuture<*> {
+        android.util.Log.i("StableSessionPlayer", "handlePrepare item=${delegate.currentMediaItem?.mediaId} spotifyActive=$spotifyActive")
         delegate.prepare()
         return done()
     }

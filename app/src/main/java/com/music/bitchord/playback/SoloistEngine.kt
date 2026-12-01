@@ -56,29 +56,38 @@ internal object SoloistEngine {
     }
 
     suspend fun ensureStarted(): Boolean {
-        val context = app ?: return false
+        val context = app ?: run { Log.w(TAG, "ensureStarted: no app context"); return false }
         if (!SoloistRuntime.isSupported(context)) {
             _state.value = _state.value.copy(error = "Spotify Soloist requires a 64-bit ARM device.")
+            Log.w(TAG, "ensureStarted: unsupported device")
             return false
         }
         if (SoloistRuntime.key(context).isBlank()) {
             _state.value = _state.value.copy(error = "Add your Spotify Soloist key in Settings before playing Spotify tracks.")
+            Log.w(TAG, "ensureStarted: missing Soloist key")
             return false
         }
-        if (process?.isAlive == true && deviceId != null && socket != null && _state.value.loggedIn) return true
+        if (process?.isAlive == true && deviceId != null && socket != null && _state.value.loggedIn) {
+            Log.i(TAG, "ensureStarted: already running/loggedIn")
+            return true
+        }
         val hadBinary = SoloistRuntime.isInstalled(context)
         val downloaded = SoloistDownload.fetch(context)
         if (!hadBinary && !downloaded) {
             _state.value = _state.value.copy(error = "Could not download Spotify Soloist. Check your connection and try again.")
+            Log.w(TAG, "ensureStarted: download failed")
             return false
         }
+        Log.i(TAG, "ensureStarted: starting process (hadBinary=$hadBinary downloaded=$downloaded)")
         start(context)
         repeat(80) {
             if (process?.isAlive == true && deviceId != null && socket != null && _state.value.loggedIn) return true
             if (process?.isAlive == false && !launchInProgress) return false
             delay(250)
         }
-        _state.value = _state.value.copy(error = if (process?.isAlive == true) "Open the Spotify app and select BitChord from its Devices list to finish pairing." else "Spotify Soloist did not finish starting. Check its setup and try again.")
+        val err = if (process?.isAlive == true) "Open the Spotify app and select BitChord from its Devices list to finish pairing." else "Spotify Soloist did not finish starting. Check its setup and try again."
+        _state.value = _state.value.copy(error = err)
+        Log.w(TAG, "ensureStarted: timed out alive=${process?.isAlive} deviceId=$deviceId socket=${socket!=null} loggedIn=${_state.value.loggedIn} err=$err")
         return false
     }
 

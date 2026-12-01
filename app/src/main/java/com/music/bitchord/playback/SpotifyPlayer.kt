@@ -151,6 +151,7 @@ internal class SpotifyPlayer(
     }
 
     override fun handleSetPlayWhenReady(value: Boolean): ListenableFuture<*> {
+        android.util.Log.i("SpotifyPlayer", "handleSetPlayWhenReady=$value items=${items.size} queueLoaded=$queueLoaded index=$currentIndex uri=${items.getOrNull(currentIndex)?.mediaId}")
         playWhenReady = value
         if (!value) {
             SoloistEngine.pause()
@@ -232,6 +233,7 @@ internal class SpotifyPlayer(
         val nextPosition = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs.coerceAtLeast(0L)
         val sameQueue = items.map { it.mediaId } == mediaItems.map { it.mediaId }
         val sameSelection = sameQueue && currentIndex == nextIndex
+        android.util.Log.i("SpotifyPlayer", "handleSetMediaItems count=${mediaItems.size} start=$startIndex next=$nextIndex playWhenReady=$playWhenReady sameSelection=$sameSelection id=${mediaItems.getOrNull(nextIndex)?.mediaId}")
         items.clear()
         items.addAll(mediaItems)
         currentIndex = nextIndex
@@ -314,6 +316,7 @@ internal class SpotifyPlayer(
 
     private fun loadCurrent(position: Long, startPlaying: Boolean) {
         val current = items.getOrNull(currentIndex)?.mediaId ?: return
+        android.util.Log.i("SpotifyPlayer", "loadCurrent uri=$current startPlaying=$startPlaying pos=$position queue=${items.size}")
         if (!current.startsWith(SPOTIFY_TRACK_PREFIX)) {
             playerError = PlaybackException("Not a Spotify track", null, PlaybackException.ERROR_CODE_UNSPECIFIED)
             playbackState = Player.STATE_IDLE
@@ -329,6 +332,7 @@ internal class SpotifyPlayer(
         invalidateState()
         scope.launch {
             val started = SoloistEngine.ensureStarted()
+            android.util.Log.i("SpotifyPlayer", "ensureStarted=$started err=${SoloistEngine.state.value.error} running=${SoloistEngine.state.value.running} loggedIn=${SoloistEngine.state.value.loggedIn}")
             if (generation != loadGeneration || released) return@launch
             if (!started) {
                 playerError = PlaybackException(
@@ -336,6 +340,7 @@ internal class SpotifyPlayer(
                     null,
                     PlaybackException.ERROR_CODE_REMOTE_ERROR,
                 )
+                android.util.Log.w("SpotifyPlayer", "Soloist failed to start: ${playerError?.message}")
                 playbackState = Player.STATE_IDLE
                 playWhenReady = false
                 invalidateState()
