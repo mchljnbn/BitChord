@@ -49,7 +49,7 @@ internal object SoloistRuntime {
         val native = File(context.applicationInfo.nativeLibraryDir)
         val lib = File(dir, "lib")
         val marker = File(dir, "runtime.version")
-        if (!marker.isFile || marker.readText() != native.absolutePath) {
+        if (!marker.isFile || marker.readText() != native.absolutePath || !File(lib, "libc.so.6").exists()) {
             lib.deleteRecursively()
             lib.mkdirs()
             links.forEach { (name, installed) ->
@@ -64,6 +64,7 @@ internal object SoloistRuntime {
         File(dir, "cache").mkdirs()
         writeCertificates(dir)
         writeResolver(context, dir)
+        writeQuality(dir, level = 5, normalise = true)
         return dir
     }
 
@@ -96,6 +97,21 @@ internal object SoloistRuntime {
                 ?.mapNotNull { it.hostAddress?.substringBefore('%') }
         }.getOrNull().orEmpty().ifEmpty { listOf("1.1.1.1", "1.0.0.1") }
         File(dir, "r").writeText(servers.joinToString("") { "nameserver $it\n" })
+    }
+
+    /** Persist Soloist's highest available stream quality and loudness normalization. */
+    fun writeQuality(dir: File, level: Int, normalise: Boolean = true) {
+        val users = File(dir, "data/settings/Users")
+        val wanted = linkedMapOf(
+            "audio.play_bitrate_enumeration" to "$level",
+            "audio.play_bitrate_non_metered_enumeration" to "$level",
+            "audio.play_bitrate_non_metered_migrated" to "true",
+            "audio.normalize_v2" to "$normalise",
+        )
+        users.listFiles().orEmpty().map { File(it, "prefs") }.filter { it.isFile }.forEach { prefs ->
+            val kept = prefs.readLines().filter { it.isNotBlank() && it.substringBefore('=') !in wanted.keys }
+            prefs.writeText((kept + wanted.map { (key, value) -> "$key=$value" }).joinToString("\n", postfix = "\n"))
+        }
     }
 
     private fun writeCertificates(dir: File) {
