@@ -42,7 +42,7 @@ internal object SoloistAudio {
     fun open(fifo: File) {
         reader = thread(name = "bitchord-soloist-audio", isDaemon = true) {
             try {
-                DataInputStream(BufferedInputStream(FileInputStream(fifo), 64 * 1024)).use(::pump)
+                DataInputStream(BufferedInputStream(FileInputStream(fifo), 64 * 1024)).use { stream -> pump(stream) }
             } catch (t: Throwable) {
                 if (!Thread.currentThread().isInterrupted) Log.w(TAG, "PCM reader stopped: ${t.message}")
             } finally {
