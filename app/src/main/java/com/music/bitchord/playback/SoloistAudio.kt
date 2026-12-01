@@ -23,11 +23,12 @@ internal object SoloistAudio {
     @Volatile private var trackChannels = 0
     @Volatile private var playing = false
 
-    fun open(fifo: File) {
+    fun prepare(fifo: File) {
         reader?.let { old ->
+            old.interrupt()
             old.join(2_000)
-            if (old.isAlive) old.interrupt()
         }
+        reader = null
         runCatching { track?.pause(); track?.flush(); track?.release() }
         track = null
         trackRate = 0
@@ -36,6 +37,9 @@ internal object SoloistAudio {
         fifo.parentFile?.mkdirs()
         if (fifo.exists()) fifo.delete()
         android.system.Os.mkfifo(fifo.absolutePath, 384)
+    }
+
+    fun open(fifo: File) {
         reader = thread(name = "bitchord-soloist-audio", isDaemon = true) {
             try {
                 DataInputStream(BufferedInputStream(FileInputStream(fifo), 64 * 1024)).use(::pump)
