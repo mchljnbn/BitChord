@@ -215,7 +215,7 @@ internal object SoloistEngine {
                 status = event.optString("status", _state.value.status),
             )
             "device_changed" -> _state.value = _state.value.copy(active = event.optBoolean("is_active"))
-            "error" -> Log.w(TAG, "Soloist: \${event.optString("message")}")
+            "error" -> Log.w(TAG, "Soloist: ${event.optString("message")}")
         }
     }
 
@@ -235,7 +235,7 @@ internal object SoloistEngine {
                 .put("offset", JSONObject().put("position", index))
                 .put("position_ms", positionMs.coerceAtLeast(0L))
             val request = Request.Builder()
-                .url("https://api.spotify.com/v1/me/player/play?device_id=\${Uri.encode(device)}")
+                .url("https://api.spotify.com/v1/me/player/play?device_id=${Uri.encode(device)}")
                 .header("Authorization", "Bearer $token")
                 .put(body.toString().toRequestBody(jsonType))
                 .build()
@@ -243,7 +243,7 @@ internal object SoloistEngine {
                 client.newCall(request).execute().use { response ->
                     if (response.code != 204 && !response.isSuccessful) {
                         val detail = response.body?.string().orEmpty()
-                        Log.e(TAG, "Spotify refused playback: HTTP \${response.code} $detail")
+                        Log.e(TAG, "Spotify refused playback: HTTP ${response.code} $detail")
                         return@withContext false
                     }
                 }
