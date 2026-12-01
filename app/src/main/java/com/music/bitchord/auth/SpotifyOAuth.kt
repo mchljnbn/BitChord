@@ -31,14 +31,12 @@ object SpotifyOAuth {
     private const val TOKEN_URL = "https://accounts.spotify.com/api/token"
 
     private val SCOPES = listOf(
-        "app-remote-control",
         "playlist-modify",
         "playlist-modify-private",
         "playlist-modify-public",
         "playlist-read",
         "playlist-read-collaborative",
         "playlist-read-private",
-        "streaming",
         "user-follow-modify",
         "user-follow-read",
         "user-library-modify",
