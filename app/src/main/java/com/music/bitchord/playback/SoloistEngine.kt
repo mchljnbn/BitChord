@@ -64,7 +64,9 @@ internal object SoloistEngine {
             return false
         }
         if (process?.isAlive == true && deviceId != null && socket != null && _state.value.loggedIn) return true
-        if (!SoloistRuntime.isInstalled(context) && !SoloistDownload.fetch(context)) {
+        val hadBinary = SoloistRuntime.isInstalled(context)
+        val downloaded = SoloistDownload.fetch(context)
+        if (!hadBinary && !downloaded) {
             _state.value = _state.value.copy(error = "Could not download Spotify Soloist. Check your connection and try again.")
             return false
         }
