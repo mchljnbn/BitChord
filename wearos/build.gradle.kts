@@ -63,6 +63,16 @@ android {
     }
 
     signingConfigs {
+        // Stable debug keystore so CI-built dev APKs can be updated without uninstalling.
+        getByName("debug") {
+            val debugKeystore = rootProject.file("debug.keystore")
+            if (debugKeystore.exists()) {
+                storeFile = debugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         // The phone's keystore, found the same way app/build.gradle.kts finds it.
         val store = signing.getProperty("storeFile")?.let { rootProject.file(it) }
         if (store != null && store.exists()) {
@@ -84,6 +94,7 @@ android {
          * Pass -Pbitchord.wearDebuggable=true to get a debugger back.
          */
         debug {
+            signingConfig = signingConfigs.getByName("debug")
             if (betaSuffix.isNotEmpty()) versionNameSuffix = "-$betaSuffix"
             val debuggable = providers.gradleProperty("bitchord.wearDebuggable").orNull == "true"
             isDebuggable = debuggable
