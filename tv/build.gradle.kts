@@ -160,6 +160,7 @@ android {
             res.srcDir("../app/src/main/res")
             assets.srcDir("../app/src/main/assets")
             jniLibs.srcDir("../app/src/main/jniLibs")
+            jniLibs.srcDir("../app/build/generated/soloistJniLibs")
         }
         getByName("debug") { java.directories += "../app/src/debug/java" }
         // Created later by the "dev" flavor below, so picked up when it appears.
@@ -573,3 +574,6 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
         el.file.startsWith(phoneJava) && el.relativePath.pathString in replacedByTv
     }
 }
+
+// Reuse the app module's pinned Soloist ARM64 runtime download for TV builds.
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(":app:downloadSoloistRuntime") }
