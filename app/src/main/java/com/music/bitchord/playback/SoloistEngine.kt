@@ -91,6 +91,10 @@ internal object SoloistEngine {
                 launch(context.applicationContext)
             } catch (t: Throwable) {
                 Log.e(TAG, "Could not start Spotify Soloist", t)
+                process?.destroy()
+                process = null
+                SoloistAudio.close()
+                SoloistZeroConf.withdraw(context.applicationContext)
                 _state.value = _state.value.copy(error = t.message ?: "Could not start Spotify Soloist.")
             } finally {
                 launchInProgress = false
@@ -101,7 +105,7 @@ internal object SoloistEngine {
     private fun launch(context: Context) {
         val dir = SoloistRuntime.install(context)
         val fifo = File(context.cacheDir, "soloist-pcm")
-        SoloistAudio.open(fifo)
+        SoloistAudio.prepare(fifo)
         val builder = ProcessBuilder(
             SoloistRuntime.command(context, dir) + listOf(
                 "-n", "BitChord",
@@ -118,6 +122,7 @@ internal object SoloistEngine {
         builder.environment()["SQUARE_PCM_FIFO"] = fifo.absolutePath
         val running = builder.start()
         process = running
+        SoloistAudio.open(fifo)
         _state.value = _state.value.copy(running = true, error = null)
         Log.i(TAG, "Spotify Soloist process started")
         running.inputStream.bufferedReader().useLines { lines ->
