@@ -45,6 +45,7 @@ internal object SoloistEngine {
         private set
     @Volatile private var launchInProgress = false
 
+    private val ansiColour = Regex("\u001B\\[[;\\d]*m")
     private val deviceLine = Regex("""device_id=([0-9a-f-]{8,})""")
     private val socketLine = Regex("""websocket server listening on 127\.0\.0\.1:(\d+)""")
     private val zeroconfLine = Regex("""ZeroConf service on port (\d+) path (\S+)""")
@@ -127,13 +128,14 @@ internal object SoloistEngine {
         Log.i(TAG, "Spotify Soloist process started")
         running.inputStream.bufferedReader().useLines { lines ->
             lines.forEach { raw ->
-                Log.i(TAG, raw)
-                deviceLine.find(raw)?.let { deviceId = it.groupValues[1] }
-                socketLine.find(raw)?.let { connect(it.groupValues[1].toInt()) }
-                zeroconfLine.find(raw)?.let {
+                val line = raw.replace(ansiColour, "")
+                Log.i(TAG, line)
+                deviceLine.find(line)?.let { deviceId = it.groupValues[1] }
+                socketLine.find(line)?.let { connect(it.groupValues[1].toInt()) }
+                zeroconfLine.find(line)?.let {
                     SoloistZeroConf.announce(context, it.groupValues[1].toInt(), it.groupValues[2])
                 }
-                if (raw.contains("logged in as")) {
+                if (line.contains("logged in as")) {
                     _state.value = _state.value.copy(loggedIn = true)
                 }
             }
