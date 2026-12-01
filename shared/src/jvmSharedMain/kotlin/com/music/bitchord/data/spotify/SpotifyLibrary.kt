@@ -19,6 +19,7 @@ import okhttp3.Request
 
 /** A Spotify playlist's page id in the detail stack: this plus the playlist id (or [SpotifyLibrary.LIKED_ID]). */
 const val SPOTIFY_PAGE_PREFIX = "spotify:playlist:"
+const val SPOTIFY_CATEGORY_PREFIX = "spotify:category:"
 
 data class SpotifyPlaylist(
     val id: String,
@@ -123,12 +124,14 @@ object SpotifyLibrary {
                 addQueryParameter("limit", limit.toString())
                 addQueryParameter("offset", offset.toString())
             }
+            val rawItems = page.arr("items").orEmpty()
             val items = parse(page)
             collected += items
             onPage(collected.toList())
-            val total = page.int("total") ?: (offset + items.size)
-            offset += items.size
-            if (items.isEmpty() || offset >= total) return collected
+            val total = page.int("total") ?: (offset + rawItems.size)
+            val next = page["next"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }
+            offset += rawItems.size
+            if (rawItems.isEmpty() || next == null || offset >= total) return collected
         }
         return collected
     }
@@ -189,10 +192,11 @@ internal fun parseWebPlaylistsPage(root: JsonObject): List<SpotifyPlaylist> =
         )
     }
 
-/** Parses `GET /v1/playlists/{id}/items`; every item wraps its track. */
+/** Parses `GET /v1/playlists/{id}/items`; every item wraps its track/item. */
 internal fun parseWebPlaylistTracksPage(root: JsonObject): List<SpotifyTrack> =
     root.arr("items").orEmpty().mapNotNull { element ->
-        val track = element.jsonObject.obj("track") ?: return@mapNotNull null
+        val obj = element.jsonObject
+        val track = obj.obj("item") ?: obj.obj("track") ?: return@mapNotNull null
         parseTrack(track)
     }
 

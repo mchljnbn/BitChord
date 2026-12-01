@@ -336,3 +336,25 @@ internal data class PlayOffsetWire(
 
 @Serializable
 internal data class FollowPlaylistWire(val public: Boolean = false)
+
+@Serializable
+data class SpotifyCategory(
+    val id: String = "",
+    val name: String = "",
+    val icons: List<SpotifyImage> = emptyList(),
+)
+
+@Serializable
+internal data class CategoriesPageWire(
+    val items: List<SpotifyCategory> = emptyList(),
+    val total: Int = 0,
+    val limit: Int = 0,
+    val offset: Int = 0,
+    val next: String? = null,
+)
+
+@Serializable
+internal data class CategoriesWire(val categories: CategoriesPageWire? = null)
+
+@Serializable
+internal data class CategoryPlaylistsWire(val playlists: Paged<PlaylistWire>? = null)

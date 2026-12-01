@@ -64,20 +64,59 @@ internal class SpotifyPlayer(
                 val matching = items.indexOfFirst { it.mediaId == state.uri }
                 if (matching >= 0) currentIndex = matching
                 if (state.uri != null && matching >= 0) {
+                    val wasPlaying = playWhenReady || state.status == "playing" || state.status == "buffering"
                     positionMs = state.positionMs.coerceAtLeast(0L)
                     positionUpdatedAtMs = System.currentTimeMillis()
                     if (state.durationMs > 0L) durationMs = state.durationMs
-                    playbackState = when (state.status) {
-                        "playing" -> Player.STATE_READY
-                        "buffering" -> Player.STATE_BUFFERING
-                        "paused" -> Player.STATE_READY
-                        "stopped" -> Player.STATE_IDLE
-                        else -> if (queueLoaded) Player.STATE_READY else Player.STATE_IDLE
+
+                    if (state.status == "stopped") {
+                        val nextIndex = when {
+                            repeatMode == Player.REPEAT_MODE_ONE -> currentIndex
+                            currentIndex < items.lastIndex -> currentIndex + 1
+                            repeatMode == Player.REPEAT_MODE_ALL && items.isNotEmpty() -> 0
+                            else -> -1
+                        }
+                        if (nextIndex >= 0 && wasPlaying) {
+                            currentIndex = nextIndex
+                            positionMs = 0L
+                            positionUpdatedAtMs = System.currentTimeMillis()
+                            durationMs = C.TIME_UNSET
+                            loadCurrent(0L, true)
+                            invalidateState()
+                            return@collect
+                        }
+                        queueLoaded = false
+                        playbackState = Player.STATE_IDLE
+                        playWhenReady = false
+                        playerError = null
+                    } else {
+                        playbackState = when (state.status) {
+                            "playing" -> Player.STATE_READY
+                            "buffering" -> Player.STATE_BUFFERING
+                            "paused" -> Player.STATE_READY
+                            else -> if (queueLoaded) Player.STATE_READY else Player.STATE_IDLE
+                        }
+                        playWhenReady = state.status == "playing" || state.status == "buffering"
+                        queueLoaded = true
+                        playerError = null
                     }
-                    if (state.status == "stopped") queueLoaded = false
-                    playWhenReady = state.status == "playing" || state.status == "buffering"
-                    playerError = null
                 } else if (state.status == "stopped" && queueLoaded) {
+                    val wasPlaying = playWhenReady
+                    val nextIndex = when {
+                        repeatMode == Player.REPEAT_MODE_ONE -> currentIndex
+                        currentIndex < items.lastIndex -> currentIndex + 1
+                        repeatMode == Player.REPEAT_MODE_ALL && items.isNotEmpty() -> 0
+                        else -> -1
+                    }
+                    if (nextIndex >= 0 && wasPlaying) {
+                        currentIndex = nextIndex
+                        positionMs = 0L
+                        positionUpdatedAtMs = System.currentTimeMillis()
+                        durationMs = C.TIME_UNSET
+                        loadCurrent(0L, true)
+                        invalidateState()
+                        return@collect
+                    }
                     queueLoaded = false
                     playbackState = Player.STATE_IDLE
                     playWhenReady = false

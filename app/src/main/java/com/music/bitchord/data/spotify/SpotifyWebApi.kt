@@ -189,7 +189,7 @@ object SpotifyWebApi {
         query: String,
         types: String = "track,album,artist,playlist",
         limit: Int = 40,
-        market: String? = "from_token",
+        market: String? = null,
     ): SpotifySearchResult {
         val wire = decode<SearchWire>(
             call(
@@ -228,6 +228,21 @@ object SpotifyWebApi {
         decode<NewReleasesWire>(
             call("GET", url("v1", "browse", "new-releases", query = mapOf("limit" to limit))),
         ).albums ?: Paged()
+
+    suspend fun categories(limit: Int = 50, offset: Int = 0): Paged<SpotifyCategory> {
+        val wire = decode<CategoriesWire>(
+            call("GET", url("v1", "browse", "categories", query = mapOf("limit" to limit, "offset" to offset))),
+        ).categories ?: return Paged()
+        return Paged(wire.items, wire.total, wire.offset, wire.limit, wire.next)
+    }
+
+    suspend fun allCategories(): List<SpotifyCategory> =
+        collectPages(50) { limit, offset -> categories(limit, offset) }.items
+
+    suspend fun categoryPlaylists(categoryId: String, limit: Int = 50): Paged<SpotifyPlaylist> =
+        decode<CategoryPlaylistsWire>(
+            call("GET", url("v1", "browse", "categories", categoryId, "playlists", query = mapOf("limit" to limit))),
+        ).playlists?.map { it.toFull() } ?: Paged()
 
     suspend fun topArtists(limit: Int = 20): Paged<SpotifyArtist> =
         decode<Paged<SpotifyArtist>>(

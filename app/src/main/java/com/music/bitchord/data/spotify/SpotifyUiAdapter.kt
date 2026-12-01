@@ -13,6 +13,8 @@ import com.music.bitchord.data.model.HomeFeed
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
+import com.music.bitchord.data.model.MoodGenre
+import com.music.bitchord.data.model.MoodGenreSection
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
@@ -77,10 +79,18 @@ object SpotifyUiAdapter {
         }
         val playlists = SpotifyWebApi.allPlaylists()
         val shelves = mutableListOf<HomeShelf>()
-        if (playlists.isNotEmpty()) {
+        val likedItem = ShelfItem(
+            title = "Liked Songs",
+            subtitle = "Spotify",
+            thumbnailUrl = "https://misc.scdn.co/liked-songs/liked-songs-640.png",
+            videoId = null,
+            browseId = SPOTIFY_PAGE_PREFIX + "liked",
+        )
+        val playlistItems = listOf(likedItem) + playlists.map { it.asShelfItem() }
+        if (playlistItems.isNotEmpty()) {
             shelves += HomeShelf(
                 context.getString(R.string.playlists),
-                playlists.map { it.asShelfItem() },
+                playlistItems,
                 subtitle = "Spotify",
             )
         }
@@ -297,6 +307,31 @@ object SpotifyUiAdapter {
             artistId = artists.firstOrNull()?.id?.takeIf { it.isNotBlank() }?.let { ARTIST_PREFIX + it },
             artists = artists.map { ArtistRef(name = it.name, browseId = it.id.takeIf { id -> id.isNotBlank() }?.let { id -> ARTIST_PREFIX + id }) },
         )
+    }
+
+    suspend fun moodAndGenres(): Result<List<MoodGenreSection>> = runCatching {
+        val categories = SpotifyWebApi.allCategories()
+        if (categories.isEmpty()) return@runCatching emptyList()
+        listOf(
+            MoodGenreSection(
+                title = "Browse",
+                items = categories.map { cat ->
+                    MoodGenre(
+                        title = cat.name,
+                        browseId = SPOTIFY_CATEGORY_PREFIX + cat.id,
+                        params = null,
+                        thumbnailUrl = cat.icons.largestUrl(),
+                    )
+                },
+            )
+        )
+    }
+
+    suspend fun categoryShelves(categoryId: String): Result<List<HomeShelf>> = runCatching {
+        val page = SpotifyWebApi.categoryPlaylists(categoryId, 50)
+        val items = page.items.map { it.asShelfItem() }
+        if (items.isEmpty()) emptyList()
+        else listOf(HomeShelf("Playlists", items, subtitle = "Spotify"))
     }
 
     private fun SpotifyTrackFull.durationText(): String? = durationMs.takeIf { it > 0 }?.let { ms ->
