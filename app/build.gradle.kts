@@ -102,6 +102,42 @@ val addonAuthServer: String = (
 // See the root build.gradle.kts: one version for the phone and its watch app.
 val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
 
+
+// Square's Soloist Android compatibility runtime, pinned so APK builds are
+// reproducible. Spotify's player executable is fetched separately from Spotify
+// on-device and is never redistributed in this repository.
+val soloistRuntimeRevision = "6c5b0f283d4967fe45d88b6b33c465e3da765edc"
+val soloistRuntimeLibraries = listOf(
+    "libsqlaunch.so",
+    "libsqld.so",
+    "libsqc.so",
+    "libsqm.so",
+    "libsqpthread.so",
+    "libsqdl.so",
+    "libsqrt.so",
+    "libsqgcc.so",
+    "libsqatomic.so",
+    "libsqpulse.so",
+    "libsqaudit.so",
+    "libsqguard.so",
+)
+val soloistJniDir = layout.buildDirectory.dir("generated/soloistJniLibs/arm64-v8a")
+val downloadSoloistRuntime by tasks.registering {
+    val output = soloistJniDir
+    outputs.dir(output)
+    doLast {
+        val destination = output.get().asFile.apply { mkdirs() }
+        soloistRuntimeLibraries.forEach { library ->
+            val target = destination.resolve(library)
+            val source = java.net.URL(
+                "https://raw.githubusercontent.com/Lelonio/Square/$soloistRuntimeRevision/app/src/soloist/jniLibs/arm64-v8a/$library",
+            )
+            source.openStream().use { input -> target.outputStream().use(input::copyTo) }
+            check(target.length() > 0L) { "Downloaded empty Soloist runtime library: $library" }
+        }
+    }
+}
+
 android {
     namespace = "com.music.bitchord"
     // Compose 1.13 requires at least API 37.1; targetSdk (runtime behaviour) stays 36.
@@ -169,7 +205,10 @@ android {
     // The phone <-> watch protocol, one file shared with the watch app so the
     // two cannot drift. See wearos/protocol/.../WearProtocol.kt.
     sourceSets {
-        getByName("main") { java.directories += "../wearos/protocol" }
+        getByName("main") {
+            java.directories += "../wearos/protocol"
+            jniLibs.srcDir(soloistJniDir)
+        }
     }
 
     ndkVersion = "28.2.13676358"
@@ -278,6 +317,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
+        jniLibs { useLegacyPackaging = true }
         resources {
             // SMBJ's BouncyCastle and jspecify both ship this descriptor.
             excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
@@ -697,3 +737,6 @@ if (providers.gradleProperty("bitchord.bundleWear").orNull != "false" && findPro
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)
     }
 }
+
+// Download the pinned ARM64 compatibility libraries before packaging the APK.
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(downloadSoloistRuntime) }
