@@ -1,0 +1,23 @@
+THIRD-PARTY NOTICES — SPOTIFY SOLOIST COMPATIBILITY RUNTIME
+
+BitChord packages ARM64 compatibility libraries from Lelonio/Square at commit:
+6c5b0f283d4967fe45d88b6b33c465e3da765edc
+
+Corresponding source for the Android launcher, Pulse audio bridge, and seccomp
+helpers is available at:
+https://github.com/Lelonio/Square/tree/6c5b0f283d4967fe45d88b6b33c465e3da765edc/soloist
+
+Those Square components are licensed under GPL-3.0. The repository's LICENSE
+file contains the license text.
+
+The glibc components (libsqld, libsqc, libsqm, libsqpthread, libsqdl, and
+libsqrt) are based on Debian glibc 2.41-12+deb13u5, under LGPL-2.1-or-later.
+The corresponding source is the Debian glibc 2.41-12+deb13u5 source package:
+https://snapshot.debian.org/package/glibc/2.41-12%2Bdeb13u5/
+
+libsqgcc and libsqatomic are GCC runtime libraries from the same Debian
+release, under GPL-3.0 with the GCC Runtime Library Exception.
+
+Spotify's Soloist executable is proprietary Spotify software. It is not
+included in this APK; BitChord downloads it from Spotify's CDN on the device
+and uses it with the user's own Soloist key, subject to Spotify's terms.
