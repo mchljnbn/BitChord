@@ -58,6 +58,8 @@ internal class SpotifyPlayer(
     private var repeatMode = Player.REPEAT_MODE_OFF
     private var playerError: PlaybackException? = null
     private var released = false
+    // prepare() may run before play(); the native queue is not loaded until loadCurrent succeeds.
+    private var queueLoaded = false
 
     init {
         NativePlayerEngine.addListener(this)
@@ -117,28 +119,43 @@ internal class SpotifyPlayer(
             playerError = null
             if (items.isEmpty()) {
                 this.playWhenReady = false
-            } else if (playbackState == Player.STATE_IDLE) {
+            } else if (!queueLoaded) {
+                // Media3 calls prepare() before play(). prepare() moves the
+                // visible state to BUFFERING, so checking STATE_IDLE here
+                // skips loadQueue and calls NativeBridge.play() on an empty engine.
                 loadCurrent(positionMs.toInt(), true)
             } else {
-                runCatching { NativeBridge.play() }
+                runCatching { NativeBridge.play() }.onFailure { error ->
+                    playerError = PlaybackException(
+                        error.message ?: "Spotify playback could not start",
+                        error,
+                        PlaybackException.ERROR_CODE_REMOTE_ERROR,
+                    )
+                    playbackState = Player.STATE_IDLE
+                    this.playWhenReady = false
+                }
             }
         } else {
-            runCatching { NativeBridge.pause() }
+            if (queueLoaded) runCatching { NativeBridge.pause() }
         }
         invalidateState()
         return Futures.immediateVoidFuture()
     }
 
     override fun handlePrepare(): ListenableFuture<*> {
-        if (playbackState == Player.STATE_IDLE) {
-            playbackState = if (items.isEmpty()) Player.STATE_IDLE else Player.STATE_BUFFERING
+        if (items.isEmpty()) {
+            playbackState = Player.STATE_IDLE
+        } else if (playbackState == Player.STATE_IDLE) {
+            playbackState = Player.STATE_BUFFERING
         }
+        // Loading is started by play() once playWhenReady becomes true.
         invalidateState()
         return Futures.immediateVoidFuture()
     }
 
     override fun handleStop(): ListenableFuture<*> {
         playWhenReady = false
+        queueLoaded = false
         playbackState = Player.STATE_IDLE
         runCatching { NativeBridge.stop() }
         invalidateState()
@@ -147,6 +164,7 @@ internal class SpotifyPlayer(
 
     override fun handleRelease(): ListenableFuture<*> {
         released = true
+        queueLoaded = false
         NativePlayerEngine.removeListener(this)
         runCatching { NativeBridge.pause() }
         return Futures.immediateVoidFuture()
@@ -181,8 +199,13 @@ internal class SpotifyPlayer(
         val sameItem = idx == currentIndex
         currentIndex = idx
         this.positionMs = positionMs.coerceAtLeast(0L)
-        if (!sameItem) loadCurrent(this.positionMs.toInt(), playWhenReady)
-        else runCatching { NativeBridge.seek(this.positionMs) }
+        if (!sameItem) {
+            loadCurrent(this.positionMs.toInt(), playWhenReady)
+        } else if (queueLoaded) {
+            runCatching { NativeBridge.seek(this.positionMs) }
+        } else if (playWhenReady) {
+            loadCurrent(this.positionMs.toInt(), true)
+        }
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -198,6 +221,7 @@ internal class SpotifyPlayer(
         positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs.coerceAtLeast(0L)
         durationMs = C.TIME_UNSET
         playerError = null
+        queueLoaded = false
         playbackState = if (items.isEmpty()) Player.STATE_IDLE else Player.STATE_BUFFERING
         if (playWhenReady && items.isNotEmpty()) loadCurrent(positionMs.toInt(), true)
         invalidateState()
@@ -259,12 +283,15 @@ internal class SpotifyPlayer(
             invalidateState()
             return
         }
+        queueLoaded = false
         playbackState = Player.STATE_BUFFERING
+        android.util.Log.i("SpotifyPlayer", "Loading ${currentUri} (queue=${uris.size}, play=${startPlaying})")
         invalidateState()
         scope.launch {
             val ok = NativePlayerEngine.ensureStarted()
             if (!ok) {
-                playerError = PlaybackException("Spotify engine could not start", null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
+                queueLoaded = false
+                playerError = PlaybackException("Spotify engine could not start (session or native context unavailable)", null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
                 playbackState = Player.STATE_IDLE
                 invalidateState()
                 return@launch
@@ -272,7 +299,11 @@ internal class SpotifyPlayer(
             val startIdx = uris.indexOf(currentUri).coerceAtLeast(0)
             runCatching {
                 NativeBridge.loadQueue(uris.ifEmpty { listOf(currentUri) }, startIdx, startPlaying, positionMs, "", false)
+                queueLoaded = true
+                android.util.Log.i("SpotifyPlayer", "Native queue submitted for ${currentUri}")
             }.onFailure {
+                queueLoaded = false
+                android.util.Log.e("SpotifyPlayer", "Native queue load failed for ${currentUri}", it)
                 playerError = PlaybackException(it.message ?: "Playback failed", it, PlaybackException.ERROR_CODE_REMOTE_ERROR)
                 playbackState = Player.STATE_IDLE
                 invalidateState()
@@ -310,6 +341,7 @@ internal class SpotifyPlayer(
                     this@SpotifyPlayer.positionMs = positionMs.coerceAtLeast(0L)
                 }
                 "stopped" -> {
+                    queueLoaded = false
                     playbackState = Player.STATE_IDLE
                     playWhenReady = false
                 }
