@@ -247,15 +247,26 @@ internal object SoloistEngine {
                 .put(body.toString().toRequestBody(jsonType))
                 .build()
             try {
-                client.newCall(request).execute().use { response ->
-                    if (response.code != 204 && !response.isSuccessful) {
-                        val detail = response.body?.string().orEmpty()
-                        Log.e(TAG, "Spotify refused playback: HTTP ${response.code} $detail")
-                        return@withContext false
+                repeat(8) { attempt ->
+                    var accepted = false
+                    var retry = false
+                    client.newCall(request).execute().use { response ->
+                        if (response.isSuccessful) {
+                            accepted = true
+                        } else {
+                            val detail = response.body?.string().orEmpty()
+                            retry = response.code == 404 || response.code == 410
+                            Log.w(TAG, "Spotify refused playback: HTTP ${response.code} $detail")
+                        }
                     }
+                    if (accepted) {
+                        if (paused) pause()
+                        return@withContext true
+                    }
+                    if (!retry || attempt == 7) return@withContext false
+                    delay(minOf(750L * (attempt + 1), 3_000L))
                 }
-                if (paused) pause()
-                true
+                false
             } catch (t: Throwable) {
                 Log.e(TAG, "Could not start playback on Soloist", t)
                 false
