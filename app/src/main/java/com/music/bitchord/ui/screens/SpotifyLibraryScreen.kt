@@ -251,7 +251,9 @@ fun SpotifyLibraryScreen(
                             installingSoloist = true
                             soloistSetupError = null
                             try {
+                                val previousKey = SoloistRuntime.key(context)
                                 SoloistRuntime.setKey(context, soloistKey)
+                                if (previousKey != soloistKey.trim()) SoloistEngine.stop()
                                 if (SoloistDownload.fetch(context)) {
                                     SoloistEngine.start(context)
                                 } else {
