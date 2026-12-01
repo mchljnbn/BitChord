@@ -112,6 +112,7 @@ val soloistRuntimeLibraries = listOf(
     "libsqaudit.so",
     "libsqguard.so",
 )
+val soloistJniRoot = layout.buildDirectory.dir("generated/soloistJniLibs")
 val soloistJniDir = layout.buildDirectory.dir("generated/soloistJniLibs/arm64-v8a")
 val downloadSoloistRuntime by tasks.registering {
     val output = soloistJniDir
@@ -198,7 +199,7 @@ android {
     sourceSets {
         getByName("main") {
             java.directories += "../wearos/protocol"
-            jniLibs.srcDir(soloistJniDir)
+            jniLibs.srcDir(soloistJniRoot)
         }
     }
 
