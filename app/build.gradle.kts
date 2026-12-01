@@ -522,7 +522,6 @@ dependencies {
     // Spotify ships App Remote as a signed AAR on its GitHub release, not on
     // Maven Central. Keep the official 0.8.0 artifact in-tree so CI builds are
     // reproducible and never depend on an undocumented mirror.
-    implementation(files("libs/spotify-app-remote-release-0.8.0.aar"))
     implementation("com.google.code.gson:gson:2.11.0")
     // The AAR's Jackson mappers reference databind classes that are not bundled
     // in the AAR itself; provide them so release R8 does not report missing types.
