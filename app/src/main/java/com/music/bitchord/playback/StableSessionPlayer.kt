@@ -90,7 +90,23 @@ internal class StableSessionPlayer(
     }
 
     init {
+        // PlaybackService restores the physical queue before it constructs the
+        // MediaSession facade. Seed the Spotify deck from that queue now, or a
+        // restored Spotify row has no native queue to adopt when first played.
+        syncSpotifyQueueFromLocal()
+        routeTo(delegate.currentMediaItem, autoStart = delegate.playWhenReady)
         delegate.addListener(relay)
+    }
+
+    private fun syncSpotifyQueueFromLocal() {
+        val remote = spotify ?: return
+        val count = localDelegate.mediaItemCount
+        if (count <= 0) return
+        val queue = (0 until count).map(localDelegate::getMediaItemAt)
+        val index = localDelegate.currentMediaItemIndex.takeIf { it in queue.indices } ?: 0
+        remote.setMediaItems(queue, index, localDelegate.currentPosition.coerceAtLeast(0L))
+        remote.repeatMode = localDelegate.repeatMode
+        remote.shuffleModeEnabled = localDelegate.shuffleModeEnabled
     }
 
     /**
