@@ -101,12 +101,17 @@ set_property(TARGET bitchord_exclusive APPEND PROPERTY LINK_DEPENDS
 
 # Direct USB output: a userspace USB Audio Class driver on libusb, so a DAC
 # can be streamed to without Android's mixer on any Android version. libusb
-# (LGPL-2.1) is built from its pinned release using the source list and
+# (LGPL-2.1) is built from its pinned source tag using the source list and
 # config.h it ships for Android (android/jni/libusb.mk). The transport is
 # adapted from Mornye's Rust driver (LGPL-3.0).
+#
+# Use GitHub's source-archive endpoint rather than the separately uploaded
+# release asset. The latter is served through a short-lived signed redirect
+# and intermittently fails on hosted runners with HTTP 618 before CMake can
+# populate FetchContent. The tag remains pinned to the same upstream version.
 FetchContent_Declare(libusb
-    URL https://github.com/libusb/libusb/releases/download/v1.0.27/libusb-1.0.27.tar.bz2
-    URL_HASH SHA256=ffaa41d741a8a3bee244ac8e54a72ea05bf2879663c098c82fc5757853441575)
+    URL https://github.com/libusb/libusb/archive/refs/tags/v1.0.27.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
 FetchContent_MakeAvailable(libusb)
 add_library(bitchord_libusb STATIC
     ${libusb_SOURCE_DIR}/libusb/core.c
