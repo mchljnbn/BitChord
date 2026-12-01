@@ -27,7 +27,6 @@ import com.music.bitchord.data.smb.SmbCoverFetcher
 import com.music.bitchord.data.webdav.WebDavCoilAuth
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.playback.AudioCache
-import com.music.bitchord.playback.SpotifyRemoteController
 import com.music.bitchord.playback.LastPlayed
 import com.music.bitchord.playback.BoundedContextPersistence
 import com.music.bitchord.playback.OriginalVersion
@@ -112,14 +111,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         SpotifySession.init(this)
         spotifyWebApi = com.music.bitchord.auth.SpotifyWebApiAccount(this)
         com.music.bitchord.playback.SoloistEngine.init(this)
-        val spotifyClientId = SpotifySession.clientId.value
-        if (spotifyClientId.isNotBlank()) {
-            SpotifyRemoteController.init(
-                this,
-                spotifyClientId,
-                SpotifySession.redirectUri,
-            )
-        }
         SpotifyLibrary.auth = SpotifyLibrary.Auth {
             val web = spotifyWebApi.validAccessToken()
             if (web != null) {
@@ -130,21 +121,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         }
         SpotifyLibrary.refresh = {
             spotifyWebApi.forceRefresh() ?: SpotifySession.refresh()
-        }
-        val appScope = kotlinx.coroutines.CoroutineScope(
-            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
-        )
-        appScope.launch {
-            SpotifySession.clientId.drop(1).collect { id ->
-                SpotifyRemoteController.disconnect()
-                if (id.isNotBlank()) {
-                    SpotifyRemoteController.init(
-                        this@BitChordApplication,
-                        id,
-                        SpotifySession.redirectUri,
-                    )
-                }
-            }
         }
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
