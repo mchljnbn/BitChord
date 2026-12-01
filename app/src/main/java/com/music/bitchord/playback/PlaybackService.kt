@@ -4876,6 +4876,30 @@ class PlaybackService : MediaLibraryService() {
             error,
             about = mediaId,
         )
+        if (isSpotifyId(mediaId)) {
+            TrackLog.w(
+                "BitChord",
+                "Spotify playback error for $mediaId: ${error.message}; cause=${error.cause?.message}",
+                error,
+                about = mediaId,
+            )
+            if (attempts <= 1) {
+                scope.launch {
+                    delay(500)
+                    withContext(Dispatchers.Main) {
+                        val p = this@PlaybackService.player ?: return@withContext
+                        if (p.currentMediaItem?.mediaId != mediaId) return@withContext
+                        p.prepare()
+                        p.play()
+                    }
+                }
+            } else {
+                scope.launch(Dispatchers.Main) {
+                    skipPastUnplayable(mediaId, "Spotify playback error: ${error.errorCodeName}")
+                }
+            }
+            return
+        }
         // A local file that is not there is the one failure retrying cannot
         // touch, and the only one where the fix is to stop asking for the file.
         //

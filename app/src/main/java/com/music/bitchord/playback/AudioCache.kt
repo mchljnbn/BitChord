@@ -94,7 +94,7 @@ object AudioCache {
 
     /** Internal watch/analysis URIs still carry the raw id in `v`. */
     private fun isSpotifyUri(uri: Uri): Boolean =
-        isSpotifyId(uri.toString()) || isSpotifyId(uri.getQueryParameter("v").orEmpty())
+        isSpotifyId(uri.toString()) || isSpotifyId(uri.takeIf { it.isHierarchical }?.getQueryParameter("v").orEmpty())
 
     /**
      * The disk budget, straight from [AppSettings] — 512MB by default, roughly
@@ -431,7 +431,7 @@ object AudioCache {
                 // Deleting the bytes is only half of it. The head fetch runs once
                 // per track per session, so without this the entry it just made
                 // room for is never refilled and the discard buys nothing.
-                uri.getQueryParameter("v")?.let(analysisHeads::remove)
+                uri.takeIf { it.isHierarchical }?.getQueryParameter("v")?.let(analysisHeads::remove)
             }
             .onFailure {
                 TrackLog.d(TAG, "undecodable rendition $key still in use: ${it.message}", about = about)
@@ -453,7 +453,7 @@ object AudioCache {
 
     private val keyFactory = CacheKeyFactory { spec ->
         val key = phoneKey(spec)
-        if (spec.uri.isHierarchical && spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
+        if (spec.uri.isHierarchical && spec.uri.takeIf { it.isHierarchical }?.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
     }
 
     private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =
@@ -495,13 +495,13 @@ object AudioCache {
             // that spelled either of them differently would then occupy a
             // second copy of itself on disk.
             ?: spec.uri.takeIf { it.isHierarchical && it.authority == "source" }?.let { uri ->
-                val source = uri.getQueryParameter("s")
-                val track = uri.getQueryParameter("t")
+                val source = uri.takeIf { it.isHierarchical }?.getQueryParameter("s")
+                val track = uri.takeIf { it.isHierarchical }?.getQueryParameter("t")
                 if (source != null && track != null) {
                     // A stereo row picked by hand gets an entry of its own: the
                     // shared one may hold the Atmos mix the addon used to send
                     // for it — see [SourceResolver.MIX_PARAM].
-                    val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
+                    val stereo = uri.takeIf { it.isHierarchical }?.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
                     val base = if (stereo) "$source|$track#stereo" else "$source|$track"
                     QualityUpgrade.cacheTag(uri)?.let { "$base#$it" } ?: base
                 } else {
@@ -786,7 +786,7 @@ object AudioCache {
         // Automix's analysis-only read: its own YouTube Opus download, made
         // whatever the track is actually playing from. Never playback.
         val analysis = AutomixAnalysisSource.requestsYouTubeOpus(
-            spec.uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
+            spec.uri.takeIf { it.isHierarchical }?.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
         )
         runCatching {
             val meta = cache.getContentMetadata(key)
@@ -833,7 +833,7 @@ object AudioCache {
         val upgrade = QualityUpgrade.forcedStream(uri)
         val configId = when {
             upgrade != null -> upgrade.sourceConfigId
-            uri.getQueryParameter("s") != null -> uri.getQueryParameter("s")
+            uri.takeIf { it.isHierarchical }?.getQueryParameter("s") != null -> uri.takeIf { it.isHierarchical }?.getQueryParameter("s")
             else -> StreamChoice.of(mediaId)?.sourceConfigId
         }
         val kind = configId?.let { SourceRegistry.config(it)?.kind }
@@ -1260,13 +1260,13 @@ object AudioCache {
      */
     private fun settleDirectEntry(uri: Uri) {
         if (uri.scheme != "bitchord" || uri.authority != "watch") return
-        val videoId = uri.getQueryParameter("v") ?: return
+        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: return
         // A rendition of its own (an upgrade, a revert), the watch's capped
         // copy and Automix's Opus are none of this: each has its own entry.
         if (QualityUpgrade.cacheTag(uri) != null ||
-            uri.getQueryParameter(WATCH_READ_PARAM) != null ||
+            uri.takeIf { it.isHierarchical }?.getQueryParameter(WATCH_READ_PARAM) != null ||
             AutomixAnalysisSource.requestsYouTubeOpus(
-                uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
+                uri.takeIf { it.isHierarchical }?.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
             )
         ) {
             return
@@ -1829,7 +1829,7 @@ object AudioCache {
     suspend fun awaitAnalysisHead(uri: Uri, timeoutMs: Long = 20_000L): Boolean {
         if (isSpotifyUri(uri)) return false
         if (!::cache.isInitialized) return false
-        val videoId = uri.getQueryParameter("v") ?: return false
+        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: return false
         if (alignmentHeadComplete(videoId)) return true
         val opus = Uri.parse(AutomixAnalysisSource.opusUri(videoId))
         // A previous round that wrote nothing would otherwise block retries
@@ -1927,7 +1927,7 @@ object AudioCache {
             TrackLog.w(TAG, "analysis head for $uri not started: no upstream yet")
             return
         }
-        val videoId = uri.getQueryParameter("v") ?: return
+        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: return
         // One round per track per session, and it is sized correctly up front
         // rather than grown into. See [analysisHeadSize] for why growing it was
         // the wrong shape.
@@ -2179,7 +2179,7 @@ object AudioCache {
      */
     fun renditionsOf(uri: Uri): List<Rendition> {
         if (!::cache.isInitialized) return emptyList()
-        val videoId = uri.getQueryParameter("v")
+        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v")
             ?: return listOfNotNull(renditionFor(keyFactory.buildCacheKey(DataSpec(uri))))
         return renditionKeysFor(videoId)
             .mapNotNull(::renditionFor)
