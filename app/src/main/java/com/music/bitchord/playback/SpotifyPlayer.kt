@@ -70,8 +70,10 @@ internal class SpotifyPlayer(
                         "playing" -> Player.STATE_READY
                         "buffering" -> Player.STATE_BUFFERING
                         "paused" -> Player.STATE_READY
+                        "stopped" -> Player.STATE_IDLE
                         else -> if (queueLoaded) Player.STATE_READY else Player.STATE_IDLE
                     }
+                    if (state.status == "stopped") queueLoaded = false
                     playWhenReady = state.status == "playing" || state.status == "buffering"
                     playerError = null
                 } else if (state.error != null && !queueLoaded) {
