@@ -158,6 +158,7 @@ fun SpotifyLibraryScreen(
                             !SoloistRuntime.isSupported(context) -> "Soloist playback requires ARM64."
                             soloistState.loggedIn -> "Soloist is connected to Spotify."
                             soloistState.running -> "Soloist is running — finish pairing in the Spotify app."
+                            SoloistRuntime.key(context).isNotBlank() -> "Soloist is configured; play a Spotify track to start it."
                             else -> "Soloist player is not set up yet."
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -245,7 +246,7 @@ fun SpotifyLibraryScreen(
             },
             confirmButton = {
                 Button(
-                    enabled = soloistKey.isNotBlank() && !installingSoloist,
+                    enabled = soloistKey.isNotBlank() && !installingSoloist && SoloistRuntime.isSupported(context),
                     onClick = {
                         coroutineScope.launch {
                             installingSoloist = true
