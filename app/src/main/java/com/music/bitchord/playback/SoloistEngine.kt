@@ -259,59 +259,51 @@ internal object SoloistEngine {
                 _state.value = _state.value.copy(error = "Spotify Soloist has not registered its Connect device yet.")
                 return@withContext false
             }
-            val token = SpotifySession.accessToken() ?: run {
-                _state.value = _state.value.copy(error = "Your Spotify session expired. Sign in again.")
-                return@withContext false
-            }
             if (uris.isEmpty() || index !in uris.indices) return@withContext false
-            // The Web API accepts at most 100 URIs in one play request.
-            // Start with the selected track and append the rest through Soloist's queue.
-            val remaining = uris.drop(index)
-            val firstPage = remaining.take(100)
-            val body = JSONObject()
-                .put("uris", JSONArray().apply { firstPage.forEach { put(it) } })
-                .put("offset", JSONObject().put("position", 0))
-                .put("position_ms", positionMs.coerceAtLeast(0L))
-            val request = Request.Builder()
-                .url("https://api.spotify.com/v1/me/player/play?device_id=${Uri.encode(device)}")
-                .header("Authorization", "Bearer $token")
-                .put(body.toString().toRequestBody(jsonType))
-                .build()
-            try {
-                repeat(8) { attempt ->
-                    var accepted = false
-                    var retry = false
-                    var retryAfterMs = 0L
-                    client.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) {
-                            accepted = true
-                        } else {
-                            val detail = response.body?.string().orEmpty()
-                            retry = response.code == 404 || response.code == 410 || response.code == 429
-                            if (response.code == 429) {
-                                val retryAfterSec = response.header("Retry-After")?.toLongOrNull()
-                                retryAfterMs = ((retryAfterSec ?: 2L) * 1000L).coerceIn(1_000L, 15_000L)
-                            }
-                            val message = "Spotify playback failed (HTTP ${response.code}): $detail"
-                            Log.w(TAG, message)
-                            if (!retry || attempt == 7) _state.value = _state.value.copy(error = message)
-                        }
-                    }
-                    if (accepted) {
-                        _state.value = _state.value.copy(error = null)
-                        remaining.drop(firstPage.size).forEach { command("add_to_queue", "uri" to it) }
-                        if (paused) pause()
-                        return@withContext true
-                    }
-                    if (!retry || attempt == 7) return@withContext false
-                    val backoff = if (retryAfterMs > 0) retryAfterMs else minOf(750L * (attempt + 1), 3_000L)
-                    delay(backoff)
+            // Send through the Connect/remote command path (like Square) instead of Web API
+            // /me/player/play to avoid 429 rate limits and match Spotify Connect behavior.
+            val at = index.coerceIn(uris.indices)
+            val tracks = JSONArray().apply { uris.forEach { put(JSONObject().put("uri", it)) } }
+            val context = JSONObject()
+                .put("uri", "spotify:internal:bitchord")
+                .put("url", "context://spotify:internal:bitchord")
+                .put("metadata", JSONObject())
+                .put("pages", JSONArray().put(JSONObject().put("tracks", tracks)))
+            val body = JSONObject().put(
+                "command",
+                JSONObject()
+                    .put("endpoint", "play")
+                    .put("context", context)
+                    .put("play_origin", JSONObject().put("feature_identifier", "bitchord").put("feature_version", "1"))
+                    .put(
+                        "options",
+                        JSONObject()
+                            .put("skip_to", JSONObject().put("track_index", at).put("track_uri", uris[at]))
+                            .put("seek_to", positionMs.coerceAtLeast(0L))
+                            .put("initially_paused", paused)
+                            .put(
+                                "player_options_override",
+                                JSONObject()
+                                    .put("shuffling_context", false)
+                                    .put("repeating_context", false)
+                                    .put("repeating_track", false),
+                            ),
+                    ),
+            )
+            repeat(8) { attempt ->
+                val sent = runCatching {
+                    dev.lelonio.square.nativecore.NativeBridge.remoteCommand(device, body.toString())
                 }
-                false
-            } catch (t: Throwable) {
-                Log.e(TAG, "Could not start playback on Soloist", t)
-                false
+                if (sent.isSuccess) {
+                    _state.value = _state.value.copy(error = null)
+                    return@withContext true
+                }
+                val message = sent.exceptionOrNull()?.message.orEmpty()
+                Log.w(TAG, "play did not reach Soloist (try ${attempt + 1}): $message")
+                if (attempt == 7) _state.value = _state.value.copy(error = "Spotify playback failed: $message")
+                delay(minOf(750L * (attempt + 1), 3_000L))
             }
+            false
         }
 
     fun resume() = command("play")

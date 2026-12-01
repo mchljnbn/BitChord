@@ -32,6 +32,25 @@ jobs:
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
           yes | "$SDKMANAGER" --install             "platforms;android-37.1"             "ndk;28.2.13676358"             "cmake;3.22.1"
 
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal             --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+          rustup default stable
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            ~/.cargo/bin/cargo-ndk
+            native/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/Cargo.lock', 'native/vendor/**', 'native/src/**') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Install cargo-ndk
+        run: command -v cargo-ndk > /dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Write local.properties
