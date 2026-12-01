@@ -246,8 +246,14 @@ internal object SoloistEngine {
 
     suspend fun playList(uris: List<String>, index: Int, positionMs: Long, paused: Boolean): Boolean =
         withContext(Dispatchers.IO) {
-            val device = deviceId ?: return@withContext false
-            val token = SpotifySession.accessToken() ?: return@withContext false
+            val device = deviceId ?: run {
+                _state.value = _state.value.copy(error = "Spotify Soloist has not registered its Connect device yet.")
+                return@withContext false
+            }
+            val token = SpotifySession.accessToken() ?: run {
+                _state.value = _state.value.copy(error = "Your Spotify session expired. Sign in again.")
+                return@withContext false
+            }
             if (uris.isEmpty() || index !in uris.indices) return@withContext false
             // The Web API accepts at most 100 URIs in one play request.
             // Start with the selected track and append the rest through Soloist's queue.
@@ -272,10 +278,13 @@ internal object SoloistEngine {
                         } else {
                             val detail = response.body?.string().orEmpty()
                             retry = response.code == 404 || response.code == 410
-                            Log.w(TAG, "Spotify refused playback: HTTP ${response.code} $detail")
+                            val message = "Spotify playback failed (HTTP ${response.code}): $detail"
+                            Log.w(TAG, message)
+                            if (!retry || attempt == 7) _state.value = _state.value.copy(error = message)
                         }
                     }
                     if (accepted) {
+                        _state.value = _state.value.copy(error = null)
                         remaining.drop(firstPage.size).forEach { command("add_to_queue", "uri" to it) }
                         if (paused) pause()
                         return@withContext true
