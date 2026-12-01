@@ -47,6 +47,8 @@ internal class StableSessionPlayer(
      * ExoPlayer deck is kept free of Spotify catalogue items.
      */
     private val spotify: Player? = null,
+    /** Clears the inactive local deck without reporting a user queue edit. */
+    private val clearLocalQueue: (Player) -> Unit = { it.clearMediaItems() },
 ) : SimpleBasePlayer(looper) {
 
     @Volatile private var delegate: Player = initial
@@ -131,7 +133,7 @@ internal class StableSessionPlayer(
             // Never put Spotify catalogue URIs into an ExoPlayer deck. Even a
             // paused, already-prepared ExoPlayer can start loading newly assigned
             // media sources, which invokes the stream resolver for Spotify IDs.
-            next.clearMediaItems()
+            clearLocalQueue(next)
         }
     }
 
@@ -168,7 +170,7 @@ internal class StableSessionPlayer(
             localDelegate.pause()
             // Clear rather than mirror Spotify rows into ExoPlayer. pause() does
             // not unprepare a deck that was already prepared for its prior item.
-            localDelegate.clearMediaItems()
+            clearLocalQueue(localDelegate)
         } else {
             (remote as? SpotifyPlayer)?.suspendForLocalPlayback()
         }
@@ -202,7 +204,7 @@ internal class StableSessionPlayer(
         if (spotifyActive) {
             // The Spotify deck is authoritative while active. Keep ExoPlayer
             // empty instead of mirroring spotify:track:* items into its source.
-            if (inactive.mediaItemCount > 0) inactive.clearMediaItems()
+            if (inactive.mediaItemCount > 0) clearLocalQueue(inactive)
             return
         }
         edit(inactive)
