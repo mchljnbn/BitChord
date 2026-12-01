@@ -1695,7 +1695,7 @@ class PlaybackService : MediaLibraryService() {
                     )
                     .build()
             }
-            val videoId = dataSpec.uri.getQueryParameter("v")
+            val videoId = dataSpec.uri.takeIf { it.isHierarchical }?.getQueryParameter("v")
                 ?: return@Resolver dataSpec
             if (isSpotifyId(videoId)) {
                 throw java.io.IOException("Spotify tracks are played by Spotify, not resolved as streams")
@@ -4995,7 +4995,7 @@ class PlaybackService : MediaLibraryService() {
         // The same reasoning as [QualityUpgrade.refuseUpgrades] above, for the
         // substitution that happens *before* the first note rather than after.
         // Read before the forget below, which is what clears the evidence.
-        uri?.getQueryParameter("v")
+        uri?.takeIf { it.isHierarchical }?.getQueryParameter("v")
             ?.takeIf { diedOnModuleStream || StreamChoice.isSubstitute(it) }
             ?.let { videoId ->
                 StreamChoice.refuseSubstitutes(videoId)
@@ -5009,7 +5009,7 @@ class PlaybackService : MediaLibraryService() {
                 // just recovered to land on the same refusal.
                 QualityUpgrade.refuseUpgrades(videoId)
             }
-        uri?.getQueryParameter("v")?.let(StreamChoice::forget)
+        uri?.takeIf { it.isHierarchical }?.getQueryParameter("v")?.let(StreamChoice::forget)
         // Read now, not after the delay: it describes the failure, and the
         // connection may be back by then.
         val networkFault = isNetworkFault(error)
@@ -5062,11 +5062,15 @@ class PlaybackService : MediaLibraryService() {
         error: PlaybackException,
     ): Boolean {
         val playbackUri = uri ?: return false
+        if (isSpotifyId(item.mediaId) || isSpotifyId(playbackUri.toString())) return false
+        // Non-hierarchical URIs (e.g. spotify:track:...) don't support authority/query.
+        val hierarchical = playbackUri.scheme != null && !playbackUri.scheme.isNullOrBlank() && playbackUri.isHierarchical
+        if (!hierarchical) return false
         // A track the listener picked from an addon is that addon's or nothing:
         // a YouTube Opus copy under it is a different, lesser recording they
         // did not ask for. Let the ordinary retry/skip path deal with it.
         if (playbackUri.authority == "source") return false
-        val videoId = playbackUri.getQueryParameter("v")
+        val videoId = playbackUri.takeIf { it.isHierarchical }?.getQueryParameter("v")
         val substituted = videoId?.let(StreamChoice::isSubstitute) == true
         if (!PlaybackFallback.isAlternative(playbackUri.toString(), substituted)) return false
         return replaceWithYouTube(
@@ -5094,7 +5098,7 @@ class PlaybackService : MediaLibraryService() {
         keepComplete: Boolean,
         why: String,
     ): Boolean {
-        val videoId = playbackUri.getQueryParameter("v")
+        val videoId = playbackUri.takeIf { it.isHierarchical }?.getQueryParameter("v")
         val fallback = item.toYouTubeFallbackMediaItem() ?: return false
         val mediaId = item.mediaId
 
@@ -5631,7 +5635,7 @@ class PlaybackService : MediaLibraryService() {
                 ?.audioFormat
         } ?: return false
         val mime = format.sampleMimeType ?: return false
-        val videoId = uri.getQueryParameter("v") ?: return false
+        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: return false
         val downloaded = com.music.bitchord.download.Downloads.savedUri(this, videoId) != null
         if (downloaded) return false
         val target = SourceResolver.targetIn(uri)
@@ -6789,7 +6793,7 @@ class PlaybackService : MediaLibraryService() {
         if (!recorded.isNullOrBlank()) return recorded
 
         // 7. YouTube video ID
-        if (id.length == 11 || uri?.getQueryParameter("v") != null) {
+        if (id.length == 11 || uri?.takeIf { it.isHierarchical }?.getQueryParameter("v") != null) {
             return "YouTube"
         }
 
@@ -7470,7 +7474,7 @@ class PlaybackService : MediaLibraryService() {
         if (exoPlayer.playbackState != Player.STATE_READY) return
         val decodedMs = exoPlayer.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         lengthCheckedUri = key
-        val videoId = uri.getQueryParameter("v") ?: return
+        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: return
         val expectedSec = SourceResolver.targetIn(uri).durationSec
             ?: DirectSourceGate.knownLength(videoId)
             ?: return
@@ -10405,7 +10409,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                     item.requestMetadata.mediaUri != null -> {
                         val uri = item.requestMetadata.mediaUri!!
-                        val videoId = uri.getQueryParameter("v") ?: uri.lastPathSegment.orEmpty()
+                        val videoId = uri.takeIf { it.isHierarchical }?.getQueryParameter("v") ?: uri.lastPathSegment.orEmpty()
                         if (videoId.isNotEmpty() && !videoId.startsWith("http")) {
                             // A catalogue page or an unresolved match is not a
                             // playable row; only a Spotify track uri belongs here.
