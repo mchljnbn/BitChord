@@ -50,6 +50,7 @@ internal object SoloistEngine {
     private val deviceLine = Regex("""device_id=([0-9a-f-]{8,})""")
     private val socketLine = Regex("""websocket server listening on 127\.0\.0\.1:(\d+)""")
     private val zeroconfLine = Regex("""ZeroConf service on port (\d+) path (\S+)""")
+    private val playingLine = Regex("""playing spotify:track:(\S+) .* \[(\d+):(\d+)(?::(\d+))? / (\d+):(\d+)(?::(\d+))?\]""")
 
     fun init(context: Context) {
         app = context.applicationContext
@@ -72,6 +73,10 @@ internal object SoloistEngine {
             Log.i(TAG, "ensureStarted: already running/loggedIn")
             return true
         }
+        if (process?.isAlive == true) {
+            recoverControlConnection(context)
+            if (deviceId != null && socket != null && _state.value.loggedIn) return true
+        }
         val hadBinary = SoloistRuntime.isInstalled(context)
         val downloaded = SoloistDownload.fetch(context)
         if (!hadBinary && !downloaded) {
@@ -82,6 +87,7 @@ internal object SoloistEngine {
         Log.i(TAG, "ensureStarted: starting process (hadBinary=$hadBinary downloaded=$downloaded)")
         start(context)
         repeat(80) {
+            if (process?.isAlive == true && socket == null) recoverControlConnection(context)
             if (process?.isAlive == true && deviceId != null && socket != null && _state.value.loggedIn) return true
             if (process?.isAlive == false && !launchInProgress) return false
             delay(250)
@@ -150,6 +156,22 @@ internal object SoloistEngine {
                 if (line.contains("logged in as")) {
                     _state.value = _state.value.copy(loggedIn = true)
                 }
+                playingLine.find(line)?.let { m ->
+                    fun toMs(a: String, b: String, c: String?): Long {
+                        return if (c != null) a.toLong() * 3600000L + b.toLong() * 60000L + c.toLong() * 1000L
+                        else a.toLong() * 60000L + b.toLong() * 1000L
+                    }
+                    val posMs = toMs(m.groupValues[2], m.groupValues[3], m.groupValues[4].ifBlank { null })
+                    val durMs = toMs(m.groupValues[5], m.groupValues[6], m.groupValues[7].ifBlank { null })
+                    val uri = "spotify:track:${m.groupValues[1]}"
+                    _state.value = _state.value.copy(
+                        uri = uri,
+                        positionMs = posMs,
+                        durationMs = if (durMs > 0) durMs else _state.value.durationMs,
+                        status = "playing",
+                        loggedIn = true,
+                    )
+                }
             }
         }
         val exit = runCatching { running.waitFor() }.getOrNull()
@@ -187,10 +209,12 @@ internal object SoloistEngine {
     }
 
     private fun connect(port: Int) {
+        if (socket != null) return
         val request = Request.Builder().url("ws://localhost:$port").build()
         socket = client.newWebSocket(request, object : okhttp3.WebSocketListener() {
             override fun onOpen(webSocket: okhttp3.WebSocket, response: okhttp3.Response) {
                 Log.i(TAG, "Connected to Soloist control socket")
+                webSocket.send(JSONObject().put("type", "command").put("command", "get_state").toString())
                 webSocket.send(JSONObject().put("type", "command").put("command", "get_queue").put("limit", 0).toString())
             }
 
@@ -204,6 +228,23 @@ internal object SoloistEngine {
                 if (socket === webSocket) socket = null
             }
         })
+    }
+
+    private fun recoverControlConnection(context: Context) {
+        val dir = SoloistRuntime.home(context)
+        if (deviceId == null) {
+            deviceId = File(dir, "data/.device_id").takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotBlank() }
+        }
+        if (socket == null) {
+            val port = File(dir, "data/ws.port").takeIf { it.isFile }?.readText()?.trim()?.toIntOrNull()
+            if (port != null && port > 0) {
+                Log.i(TAG, "recoverControlConnection: connecting to ws.port=$port")
+                connect(port)
+            }
+        }
+        if (!_state.value.loggedIn && deviceId != null && process?.isAlive == true) {
+            _state.value = _state.value.copy(loggedIn = true, running = true)
+        }
     }
 
     private fun acceptEvent(event: JSONObject) {
