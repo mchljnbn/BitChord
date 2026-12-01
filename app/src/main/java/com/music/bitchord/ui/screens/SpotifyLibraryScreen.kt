@@ -17,6 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,16 +30,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.music.bitchord.playback.SoloistRuntime
+import com.music.bitchord.playback.SoloistDownload
+import com.music.bitchord.playback.SoloistEngine
 import com.music.bitchord.R
 import com.music.bitchord.auth.SpotifySession
 import com.music.bitchord.auth.clearSpotifyWebSession
@@ -64,6 +73,14 @@ fun SpotifyLibraryScreen(
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showSoloistSetup by remember { mutableStateOf(false) }
+    var soloistKey by remember { mutableStateOf(SoloistRuntime.key(LocalContext.current)) }
+    var installingSoloist by remember { mutableStateOf(false) }
+    var soloistSetupError by remember { mutableStateOf<String?>(null) }
+    val soloistState by SoloistEngine.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(state) {
         if (!signedIn) {
@@ -132,6 +149,21 @@ fun SpotifyLibraryScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { showSoloistSetup = true }) {
+                        Text("Set up Spotify Soloist player")
+                    }
+                    Text(
+                        text = when {
+                            !SoloistRuntime.isSupported(context) -> "Soloist playback requires ARM64."
+                            soloistState.loggedIn -> "Soloist is connected to Spotify."
+                            soloistState.running -> "Soloist is running — finish pairing in the Spotify app."
+                            else -> "Soloist player is not set up yet."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = {
                             clearSpotifyWebSession()
@@ -168,6 +200,76 @@ fun SpotifyLibraryScreen(
                 )
             }
         }
+    }
+
+    if (showSoloistSetup) {
+        AlertDialog(
+            onDismissRequest = { if (!installingSoloist) showSoloistSetup = false },
+            title = { Text("Spotify Soloist player") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("BitChord uses Spotify's own Soloist player for Spotify tracks. A Spotify Soloist Client ID is required.")
+                    OutlinedButton(onClick = {
+                        runCatching { uriHandler.openUri("https://developer.spotify.com/dashboard/soloist") }
+                    }) {
+                        Text("Open Spotify Soloist dashboard")
+                    }
+                    OutlinedTextField(
+                        value = soloistKey,
+                        onValueChange = { soloistKey = it },
+                        label = { Text("Soloist Client ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = if (soloistState.loggedIn) {
+                            "Soloist is signed in. Spotify playback is ready."
+                        } else {
+                            "After installation, open the Spotify app, choose Devices, and select BitChord to pair the same Spotify account."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    soloistSetupError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                    if (installingSoloist) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Installing Spotify Soloist…")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = soloistKey.isNotBlank() && !installingSoloist,
+                    onClick = {
+                        coroutineScope.launch {
+                            installingSoloist = true
+                            soloistSetupError = null
+                            try {
+                                SoloistRuntime.setKey(context, soloistKey)
+                                if (SoloistDownload.fetch(context)) {
+                                    SoloistEngine.start(context)
+                                } else {
+                                    soloistSetupError = "The Soloist download failed. Check your connection and try again."
+                                }
+                            } finally {
+                                installingSoloist = false
+                            }
+                        }
+                    },
+                ) { Text("Save and install") }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showSoloistSetup = false },
+                    enabled = !installingSoloist,
+                ) { Text("Close") }
+            },
+        )
     }
 }
 
