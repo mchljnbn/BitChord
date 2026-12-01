@@ -174,6 +174,48 @@ class StableSessionControllerTest {
     }
 
     @Test
+    fun spotifyQueueIsRoutedToSpotifyDelegateBeforePrepareAndPlay() {
+        val local = FakeDelegate("local", Looper.getMainLooper())
+        val spotify = FakeDelegate("spotify", Looper.getMainLooper())
+        val item = MediaItem.Builder()
+            .setMediaId("spotify:track:0123456789012345678901")
+            .setUri("spotify:track:0123456789012345678901")
+            .build()
+        val routed = onMain {
+            StableSessionPlayer(local, Looper.getMainLooper(), spotify).also { facade ->
+                facade.setMediaItems(listOf(item), 0, 0L)
+                facade.prepare()
+                facade.play()
+            }
+        }
+        idle()
+
+        assertTrue(routed.isSpotifyActive)
+        assertEquals(item.mediaId, onMain { spotify.currentMediaItem?.mediaId })
+        assertTrue("Spotify delegate must receive play", spotify.playing)
+        assertFalse("local Exo delegate must remain paused", local.playing)
+    }
+
+    @Test
+    fun restoredSpotifyQueueIsCopiedToSpotifyDelegateAtFacadeCreation() {
+        val local = FakeDelegate("local", Looper.getMainLooper())
+        val spotify = FakeDelegate("spotify", Looper.getMainLooper())
+        val item = MediaItem.Builder()
+            .setMediaId("spotify:track:0123456789012345678901")
+            .setUri("spotify:track:0123456789012345678901")
+            .build()
+        onMain { local.setMediaItems(listOf(item), 0, 0L) }
+
+        val routed = onMain {
+            StableSessionPlayer(local, Looper.getMainLooper(), spotify)
+        }
+
+        assertTrue(routed.isSpotifyActive)
+        assertEquals(item.mediaId, onMain { spotify.currentMediaItem?.mediaId })
+        assertFalse("restored Spotify row must not leave local deck playing", local.playing)
+    }
+
+    @Test
     fun teardownDoesNotRouteCommandsToTheReleasedDelegate() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync { controller.release() }
         idle()
