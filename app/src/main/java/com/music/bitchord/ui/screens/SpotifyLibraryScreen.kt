@@ -232,6 +232,9 @@ fun SpotifyLibraryScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    soloistState.error?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
                     soloistSetupError?.let {
                         Text(it, color = MaterialTheme.colorScheme.error)
                     }
