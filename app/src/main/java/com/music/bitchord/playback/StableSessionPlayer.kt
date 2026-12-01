@@ -127,16 +127,11 @@ internal class StableSessionPlayer(
             delegate = next
             next.addListener(relay)
             invalidateState()
-        } else if (delegate.mediaItemCount > 0) {
-            // A crossfade can replace the idle deck while Spotify owns the
-            // session. The new deck must already hold the same queue when the
-            // listener later crosses back to a local row.
-            val queue = (0 until delegate.mediaItemCount).map(delegate::getMediaItemAt)
-            next.setMediaItems(
-                queue,
-                delegate.currentMediaItemIndex.coerceIn(0, queue.lastIndex),
-                delegate.currentPosition.coerceAtLeast(0L),
-            )
+        } else {
+            // Never put Spotify catalogue URIs into an ExoPlayer deck. Even a
+            // paused, already-prepared ExoPlayer can start loading newly assigned
+            // media sources, which invokes the stream resolver for Spotify IDs.
+            next.clearMediaItems()
         }
     }
 
@@ -171,6 +166,9 @@ internal class StableSessionPlayer(
         delegate.removeListener(relay)
         if (wantSpotify) {
             localDelegate.pause()
+            // Clear rather than mirror Spotify rows into ExoPlayer. pause() does
+            // not unprepare a deck that was already prepared for its prior item.
+            localDelegate.clearMediaItems()
         } else {
             (remote as? SpotifyPlayer)?.suspendForLocalPlayback()
         }
@@ -197,6 +195,12 @@ internal class StableSessionPlayer(
     private fun mirrorToInactive(edit: (Player) -> Unit) {
         val inactive = if (spotifyActive) localDelegate else spotify ?: return
         if (inactive === delegate) return
+        if (spotifyActive) {
+            // The Spotify deck is authoritative while active. Keep ExoPlayer
+            // empty instead of mirroring spotify:track:* items into its source.
+            if (inactive.mediaItemCount > 0) inactive.clearMediaItems()
+            return
+        }
         edit(inactive)
     }
 
