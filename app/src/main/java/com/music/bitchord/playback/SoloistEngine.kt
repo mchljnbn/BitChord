@@ -164,7 +164,7 @@ internal object SoloistEngine {
         }
         process = null
         deviceId = null
-        app?.let(SoloistZeroConf::withdraw)
+        app?.let { SoloistZeroConf.withdraw(it) }
         SoloistAudio.close()
         _state.value = State()
     }
@@ -224,7 +224,10 @@ internal object SoloistEngine {
                 status = event.optString("status", _state.value.status),
             )
             "device_changed" -> _state.value = _state.value.copy(active = event.optBoolean("is_active"))
-            "error" -> Log.w(TAG, "Soloist: ${event.optString("message")}")
+            "error" -> {
+                val message = event.optString("message")
+                Log.w(TAG, "Soloist: $message")
+            }
         }
     }
 
