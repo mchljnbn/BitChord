@@ -23,7 +23,7 @@ import kotlinx.serialization.json.Json
 private const val TAG = "SpotifySession"
 
 /**
- * Main Spotify session - keymaster/librespot client ID with loopback OAuth,
+ * Main Spotify session - PKCE OAuth with loopback redirect,
  * matching Square's playback login flow. Tokens are encrypted on-device.
  */
 object SpotifySession {
@@ -77,7 +77,7 @@ object SpotifySession {
         }
     }
 
-    /** Compatibility: keymaster flow uses a fixed client ID. */
+    /** Keeps the configured public OAuth client identifier stable. */
     fun setClientId(@Suppress("UNUSED_PARAMETER") value: String) {
         _clientId.value = CLIENT_ID
     }
