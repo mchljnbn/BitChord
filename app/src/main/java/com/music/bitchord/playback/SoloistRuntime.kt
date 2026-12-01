@@ -25,7 +25,7 @@ internal object SoloistRuntime {
             File(context.applicationInfo.nativeLibraryDir, "libsqlaunch.so").isFile
 
     fun key(context: Context): String =
-        File(home(context), "key").takeIf(File::isFile)?.readText()?.trim().orEmpty()
+        File(home(context), "key").takeIf { it.isFile }?.readText()?.trim().orEmpty()
 
     fun setKey(context: Context, value: String) {
         val file = File(home(context).apply { mkdirs() }, "key")
