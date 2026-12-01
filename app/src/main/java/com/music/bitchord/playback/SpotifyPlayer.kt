@@ -62,6 +62,13 @@ internal class SpotifyPlayer(
     private var released = false
     // prepare() may run before play(); the native queue is not loaded until loadCurrent succeeds.
     private var queueLoaded = false
+    private data class LoadIdentity(val queue: List<String>, val index: Int, val currentUri: String)
+    private var pendingLoadIdentity: LoadIdentity? = null
+    private var pendingStartPlaying = false
+    private var pendingPositionMs = 0L
+    private var loadedIdentity: LoadIdentity? = null
+    private var loadedPositionMs = 0L
+    private var loadGeneration = 0L
 
     init {
         NativePlayerEngine.addListener(this)
@@ -164,7 +171,11 @@ internal class SpotifyPlayer(
 
     override fun handleStop(): ListenableFuture<*> {
         playWhenReady = false
+        loadGeneration++
+        pendingLoadIdentity = null
+        loadedIdentity = null
         queueLoaded = false
+        playWhenReady = false
         playbackState = Player.STATE_IDLE
         runCatching { NativeBridge.stop() }
         invalidateState()
@@ -173,6 +184,9 @@ internal class SpotifyPlayer(
 
     override fun handleRelease(): ListenableFuture<*> {
         released = true
+        loadGeneration++
+        pendingLoadIdentity = null
+        loadedIdentity = null
         queueLoaded = false
         NativePlayerEngine.removeListener(this)
         runCatching { NativeBridge.pause() }
@@ -224,15 +238,32 @@ internal class SpotifyPlayer(
         startIndex: Int,
         startPositionMs: Long,
     ): ListenableFuture<*> {
+        val nextIndex = if (startIndex == C.INDEX_UNSET) 0 else startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
+        val nextPositionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs.coerceAtLeast(0L)
+        val sameQueue = items.map { it.mediaId } == mediaItems.map { it.mediaId }
+        val sameSelection = sameQueue && currentIndex == nextIndex
         items.clear()
         items.addAll(mediaItems)
-        currentIndex = if (startIndex == C.INDEX_UNSET) 0 else startIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-        positionMs = if (startPositionMs == C.TIME_UNSET) 0L else startPositionMs.coerceAtLeast(0L)
+        currentIndex = nextIndex
+        positionMs = nextPositionMs
         durationMs = C.TIME_UNSET
         playerError = null
-        queueLoaded = false
+        if (!sameSelection) {
+            loadGeneration++
+            pendingLoadIdentity = null
+            loadedIdentity = null
+            queueLoaded = false
+        }
         playbackState = if (items.isEmpty()) Player.STATE_IDLE else Player.STATE_BUFFERING
-        if (playWhenReady && items.isNotEmpty()) loadCurrent(positionMs.toInt(), true)
+        if (items.isEmpty()) {
+            loadGeneration++
+            pendingLoadIdentity = null
+            loadedIdentity = null
+            queueLoaded = false
+            playWhenReady = false
+        } else if (playWhenReady) {
+            loadCurrent(positionMs.toInt(), true)
+        }
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -292,27 +323,60 @@ internal class SpotifyPlayer(
             invalidateState()
             return
         }
+
+        val identity = LoadIdentity(uris, uris.indexOf(currentUri).coerceAtLeast(0), currentUri)
+        if (pendingLoadIdentity == identity && pendingStartPlaying == startPlaying) {
+            // MediaSession may repeat set/prepare/play for the same tap. Coalesce
+            // the in-flight request so it cannot create several simultaneous
+            // librespot loads and multiply Spotify audio-key requests.
+            pendingPositionMs = positionMs.coerceAtLeast(0).toLong()
+            android.util.Log.d("SpotifyPlayer", "Coalesced duplicate native load for $currentUri")
+            return
+        }
+        if (loadedIdentity == identity && queueLoaded) {
+            val targetPosition = positionMs.coerceAtLeast(0).toLong()
+            if (kotlin.math.abs(targetPosition - loadedPositionMs) > 750L) {
+                runCatching { NativeBridge.seek(targetPosition) }
+                loadedPositionMs = targetPosition
+            }
+            if (startPlaying) runCatching { NativeBridge.play() }
+            else runCatching { NativeBridge.pause() }
+            return
+        }
+
+        val generation = ++loadGeneration
+        pendingLoadIdentity = identity
+        pendingStartPlaying = startPlaying
+        pendingPositionMs = positionMs.coerceAtLeast(0).toLong()
         queueLoaded = false
         playbackState = Player.STATE_BUFFERING
-        android.util.Log.i("SpotifyPlayer", "Loading ${currentUri} (queue=${uris.size}, play=${startPlaying})")
+        android.util.Log.i("SpotifyPlayer", "Loading $currentUri (queue=${uris.size}, play=$startPlaying, generation=$generation)")
         invalidateState()
         scope.launch {
             val ok = NativePlayerEngine.ensureStarted()
+            if (generation != loadGeneration || released) return@launch
             if (!ok) {
+                pendingLoadIdentity = null
                 queueLoaded = false
                 playerError = PlaybackException("Spotify engine could not start (session or native context unavailable)", null, PlaybackException.ERROR_CODE_REMOTE_ERROR)
                 playbackState = Player.STATE_IDLE
                 invalidateState()
                 return@launch
             }
-            val startIdx = uris.indexOf(currentUri).coerceAtLeast(0)
+            val startPosition = pendingPositionMs
             runCatching {
-                NativeBridge.loadQueue(uris.ifEmpty { listOf(currentUri) }, startIdx, startPlaying, positionMs, "", false)
+                NativeBridge.loadQueue(uris.ifEmpty { listOf(currentUri) }, identity.index, startPlaying, startPosition, "", false)
+                if (generation != loadGeneration || released) return@runCatching
+                pendingLoadIdentity = null
+                loadedIdentity = identity
+                loadedPositionMs = startPosition
                 queueLoaded = true
-                android.util.Log.i("SpotifyPlayer", "Native queue submitted for ${currentUri}")
+                android.util.Log.i("SpotifyPlayer", "Native queue submitted for $currentUri (generation=$generation)")
             }.onFailure {
+                if (generation != loadGeneration || released) return@onFailure
+                pendingLoadIdentity = null
                 queueLoaded = false
-                android.util.Log.e("SpotifyPlayer", "Native queue load failed for ${currentUri}", it)
+                android.util.Log.e("SpotifyPlayer", "Native queue load failed for $currentUri", it)
                 playerError = PlaybackException(it.message ?: "Playback failed", it, PlaybackException.ERROR_CODE_REMOTE_ERROR)
                 playbackState = Player.STATE_IDLE
                 invalidateState()
