@@ -256,14 +256,23 @@ internal object SoloistEngine {
             "state", "playback_state", "get_state" -> {
                 val item = event.optJSONObject("item")
                 val position = event.optJSONObject("position")
-                _state.value = _state.value.copy(
+                val reportedPos = position?.optLong("position_ms")
+                val cur = _state.value
+                val nextPos = when {
+                    reportedPos == null -> cur.positionMs
+                    reportedPos > 0L -> reportedPos
+                    cur.status == "playing" && cur.positionMs > 0L && event.optString("status", cur.status) == "playing" -> cur.positionMs
+                    else -> reportedPos
+                }
+                val reportedDur = item?.optJSONObject("decorations")?.optJSONObject("playback")
+                    ?.optLong("duration_ms") ?: item?.optLong("duration_ms")
+                _state.value = cur.copy(
                     loggedIn = true,
-                    active = event.optBoolean("is_active", _state.value.active),
-                    status = event.optString("status", _state.value.status),
+                    active = event.optBoolean("is_active", cur.active),
+                    status = event.optString("status", cur.status),
                     uri = item?.optString("uri")?.takeIf(String::isNotBlank),
-                    durationMs = item?.optJSONObject("decorations")?.optJSONObject("playback")
-                        ?.optLong("duration_ms") ?: item?.optLong("duration_ms") ?: _state.value.durationMs,
-                    positionMs = position?.optLong("position_ms") ?: _state.value.positionMs,
+                    durationMs = if ((reportedDur ?: 0L) > 0L) reportedDur!! else cur.durationMs,
+                    positionMs = nextPos,
                 )
             }
             "track_changed" -> {
@@ -276,7 +285,11 @@ internal object SoloistEngine {
                 )
             }
             "position_sync" -> event.optJSONObject("position")?.let { position ->
-                _state.value = _state.value.copy(positionMs = position.optLong("position_ms"))
+                val pos = position.optLong("position_ms")
+                val cur = _state.value
+                if (pos > 0L || cur.status != "playing" || cur.positionMs <= 0L) {
+                    _state.value = cur.copy(positionMs = pos)
+                }
             }
             "playback_changed" -> _state.value = _state.value.copy(
                 status = event.optString("status", _state.value.status),
