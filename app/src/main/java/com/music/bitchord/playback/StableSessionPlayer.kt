@@ -94,8 +94,12 @@ internal class StableSessionPlayer(
         // MediaSession facade. Seed the Spotify deck from that queue now, or a
         // restored Spotify row has no native queue to adopt when first played.
         syncSpotifyQueueFromLocal()
-        routeTo(delegate.currentMediaItem, autoStart = delegate.playWhenReady)
-        delegate.addListener(relay)
+        if (spotify != null && isSpotifyItem(delegate.currentMediaItem)) {
+            // routeTo attaches the relay to the newly active Spotify delegate.
+            routeTo(delegate.currentMediaItem, autoStart = delegate.playWhenReady)
+        } else {
+            delegate.addListener(relay)
+        }
     }
 
     private fun syncSpotifyQueueFromLocal() {
