@@ -96,6 +96,13 @@ internal class SpotifyPlayer(
     /** Called by StableSessionPlayer when leaving Spotify for local playback. */
     fun suspendForLocalPlayback() {
         playWhenReady = false
+        // A load still waiting for engine startup must not begin playback after
+        // the session has already switched back to the local backend.
+        if (pendingLoadIdentity != null) {
+            loadGeneration++
+            pendingLoadIdentity = null
+            queueLoaded = false
+        }
         runCatching { if (NativePlayerEngine.started) NativeBridge.pause() }
         playbackState = if (items.isNotEmpty()) Player.STATE_READY else Player.STATE_IDLE
         invalidateState()
