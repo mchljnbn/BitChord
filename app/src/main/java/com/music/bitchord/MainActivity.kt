@@ -971,6 +971,14 @@ private fun BitChordApp(
     }
     val spotifyState by SpotifySession.state.collectAsStateWithLifecycle()
     val spotifySignedIn = spotifyState is SpotifySession.State.SignedIn
+    // First-time Soloist setup: the Spotify catalogue login is already restored,
+    // but playback needs its own Client ID. The player menu remains the way back
+    // to this guide if the listener chooses Not now.
+    LaunchedEffect(spotifySignedIn) {
+        if (spotifySignedIn && SoloistRuntime.key(context).isBlank()) {
+            showSoloistSetup = true
+        }
+    }
     LaunchedEffect(spotifySignedIn, activeJamInviteCode) {
         if (spotifySignedIn && activeJamInviteCode != null) {
             navigator.pushAll(AppRoute.Settings, AppRoute.ListenTogether)
