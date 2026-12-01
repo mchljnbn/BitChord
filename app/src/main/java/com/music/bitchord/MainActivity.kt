@@ -211,6 +211,8 @@ import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
 import com.music.bitchord.playback.SpotifyLinks
 import com.music.bitchord.playback.SpotifyLoginLink
+import com.music.bitchord.playback.SoloistSetupDialog
+import com.music.bitchord.playback.SoloistRuntime
 import com.music.bitchord.playback.OriginalVersion
 import com.music.bitchord.playback.PlayerDeepLink
 import com.music.bitchord.playback.QueueBuilder
@@ -732,6 +734,7 @@ private fun BitChordApp(
     // after it.
     var showDiscordLogin by remember { mutableStateOf(false) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
+    var showSoloistSetup by remember { mutableStateOf(false) }
     var discordDialog by remember { mutableStateOf<DiscordDialog?>(null) }
     var songActions by remember { mutableStateOf<Song?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
@@ -4900,6 +4903,15 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                onSoloistSetup = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        showSoloistSetup = true
+                    }
+                } else {
+                    null
+                },
+                soloistConfigured = SoloistRuntime.key(context).isNotBlank(),
             )
         }
         // ---- Now Playing ----
@@ -6002,6 +6014,11 @@ private fun BitChordApp(
                     )
                 }
             }
+        }
+
+        if (showSoloistSetup) {
+            BackHandler { showSoloistSetup = false }
+            SoloistSetupDialog(onDismiss = { showSoloistSetup = false })
         }
 
         if (showSpotifyCanvasAuth) {
