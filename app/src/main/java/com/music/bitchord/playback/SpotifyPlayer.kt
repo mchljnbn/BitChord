@@ -76,6 +76,10 @@ internal class SpotifyPlayer(
                     if (state.status == "stopped") queueLoaded = false
                     playWhenReady = state.status == "playing" || state.status == "buffering"
                     playerError = null
+                } else if (state.status == "stopped" && queueLoaded) {
+                    queueLoaded = false
+                    playbackState = Player.STATE_IDLE
+                    playWhenReady = false
                 } else if (state.error != null && !queueLoaded) {
                     playerError = PlaybackException(
                         state.error,
