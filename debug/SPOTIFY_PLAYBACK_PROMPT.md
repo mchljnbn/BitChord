@@ -5,405 +5,124 @@
 - Branch: `spotify-only` (push fixes to this same branch)
 - Local checkout: `/root/BitChord-spotify`
 - Read-only Square reference: `/root/Square-reference` (Square by lelonio/dev.lelonio.square)
-  - `/root/Square-reference/app/src/main/java/dev/lelonio/square/playback/*`
+  - `/root/Square-reference/app/src/main/java/dev/lelonio/square/playback/LibrespotPlayer.kt`
+  - `/root/Square-reference/app/src/main/java/dev/lelonio/square/playback/PlaybackService.kt` (engine start/connect)
   - `/root/Square-reference/app/src/main/java/dev/lelonio/square/nativecore/NativeBridge.kt`
-  - `/root/Square-reference/native/src/*`
-- Constraint: **Do not run local Gradle/Android builds. CI is the source of truth.** Monitor Actions, fix failures, delete transient libusb 618 failures, push to same branch.
+  - `/root/Square-reference/app/src/main/java/dev/lelonio/square/auth/*`
+  - `/root/Square-reference/native/src/*` and `native/vendor/librespot-*`
+- Constraint: **No local Gradle/Android builds. CI is source of truth.** Push to `spotify-only`, monitor GitHub Actions, delete transient libusb 618 failures. Do not hardcode secrets; no `preview_url`; keep BitChord UI unchanged; keep CanvasArtworkPlayer/motion art intact.
 
-## Problem
-Spotify tracks do not play. No crash now, but playback fails silently/gets skipped. ExoPlayer is still trying to resolve `spotify:track:*` URIs as streams, which is wrong. Spotify tracks must be played by `SpotifyPlayer` (librespot/Square native engine), not ExoPlayer.
+## Current status
+After `4250f00` (ChatGPT fix for StableSessionPlayer/SpotifyPlayer prepare/play routing), the old crash and ExoPlayer-resolver bypass are gone. **Spotify routing now reaches the native librespot engine**, but playback still does not produce audio.
 
-## Current symptoms (latest filtered logcat)
-- User taps a Spotify track (e.g. `spotify:track:1bZbknDAYUVMf3w9qNONJb`).
-- ExoPlayer resolves it through the normal data source chain and hits the guard: `IOException: Spotify tracks are played by Spotify, not resolved as streams`.
-- `recoverFrom` logs the error and my Spotify-specific guard fires: `Spotify playback error for ... Source error; cause=Spotify tracks are played by Spotify, not resolved as streams`, retries once, then skips (`and nothing after it in the queue`).
-- **No `NativePlayerEngine`, `NativeBridge`, `squarecore`, or `librespot` logs appear** in this capture - suggesting the Spotify/native player path never actually handled playback.
+## Latest device logcat evidence
+Captured on device `192.168.1.9:39571` (Infinix X6885), package `com.dev.bitchord`, after clearing logcat and tapping a Spotify track.
 
-## What has been tried
-- Replaced old Spotify App Remote/Web API Connect playback with Square-style librespot/native engine integration (`SpotifyPlayer` + `NativePlayerEngine` + `NativeAudioOutput` + `NativeBridge` + `native/` Rust core from Square).
-- Added `StableSessionPlayer` facade to route Spotify items to SpotifyPlayer and local items to ExoPlayer.
-- Fixed non-hierarchical URI crashes (`spotify:track:*` is opaque) in AudioCache/PlaybackService recovery.
-- Added Spotify-specific early return in `PlaybackService.recoverFrom` to avoid YouTube recovery/cache path for Spotify items.
-- Fixed `startBoundedContext` and bounded queue restore to use `sessionFacade ?: exoPlayer` instead of setting media directly on ExoPlayer.
-- Stable debug keystore added so dev APKs can be updated in place.
+Key observations:
+- `StableSessionPlayer` routes the Spotify item correctly: `setMediaItems count=1 index=0 id=spotify:track:45wMBGri1PORPjM9PwFfrS`.
+- `SpotifyPlayer` loads and submits native queue: `Loading ... (queue=1, play=true)` / `Native queue submitted`.
+- librespot connects and loads track metadata/audio: `output open again on spotify:track:45wMBGri1PORPjM9PwFfrS`, then `Loading <Blank Space (Taylor's Version)> ... streaming as OGG_VORBIS_320`.
+- Playback fails with **audio key refusal**: `librespot_core::audio_key: error audio key 0 1`, `audio key refused, holding off for 30s`, `no key for <SpotifyId("36ir4kxEgKVhEq2YFMNcXA")>, not playing it undecrypted: Service unavailable { audio key error }`.
+- Requested ID was `45wMBGri1PORPjM9PwFfrS`; key failure reported for `36ir4kxEgKVhEq2YFMNcXA` (possible alternative/linked track ID resolved by librespot).
+- There are duplicate loads/submissions (~3x) for the same tap - likely minor but worth checking.
+- No `AndroidRuntime`/FATAL crash. No ExoPlayer "Spotify tracks are played by Spotify..." resolver error in this capture.
 
-## Likely root cause
-`StableSessionPlayer` should route Spotify media items to `SpotifyPlayer`, but ExoPlayer is still receiving/resolving them. Possible causes:
-1. Some playback entry point still bypasses `sessionFacade`/`StableSessionPlayer` and calls ExoPlayer directly.
-2. `StableSessionPlayer` mirrors items to both decks; ExoPlayer may be prepared/played/resolving when it should be inactive.
-3. Media3 session/controller command routing may be going to the wrong player in some path.
-4. `SpotifyPlayer`/`NativePlayerEngine` may not be starting or receiving loadQueue/play calls; no native logs seen.
-5. Resolve/data source factory may be invoked by ExoPlayer for mirrored Spotify items even when not intended.
+```text
+12-01 18:23:25.253 18503 18503 I StableSessionPlayer: setMediaItems count=1 index=0 id=spotify:track:45wMBGri1PORPjM9PwFfrS
+12-01 18:23:25.253 18503 18503 I SpotifyPlayer: Loading spotify:track:45wMBGri1PORPjM9PwFfrS (queue=1, play=true)
+12-01 18:23:25.293 18503 18503 I SpotifyPlayer: Native queue submitted for spotify:track:45wMBGri1PORPjM9PwFfrS
+12-01 18:23:25.300 18503 24367 W squarecore: librespot_connect::spirc: SpircCommand::Activate will be ignored while already active
+12-01 18:23:25.341 18503 18503 I StableSessionPlayer: setMediaItems count=1 index=0 id=spotify:track:45wMBGri1PORPjM9PwFfrS
+12-01 18:23:25.342 18503 18503 I SpotifyPlayer: Loading spotify:track:45wMBGri1PORPjM9PwFfrS (queue=1, play=true)
+12-01 18:23:25.343 18503 18503 I SpotifyPlayer: Loading spotify:track:45wMBGri1PORPjM9PwFfrS (queue=1, play=true)
+12-01 18:23:25.372 18503 18503 I SpotifyPlayer: Native queue submitted for spotify:track:45wMBGri1PORPjM9PwFfrS
+12-01 18:23:25.372 18503 18503 I SpotifyPlayer: Native queue submitted for spotify:track:45wMBGri1PORPjM9PwFfrS
+12-01 18:23:25.523 18503 24366 W squarecore: librespot_connect::state::context: couldn't load context info because: context is not available. type: Default
+12-01 18:23:25.524 18503 24367 I squarecore: squarecore::engine: output open again on spotify:track:45wMBGri1PORPjM9PwFfrS
+12-01 18:23:25.581 18503 24367 W squarecore: librespot_connect::spirc: SpircCommand::Activate will be ignored while already active
+12-01 18:23:25.621 18503 26413 I squarecore: librespot_playback::player: Loading <Blank Space (Taylor's Version)> with Spotify URI <spotify:track:45wMBGri1PORPjM9PwFfrS>
+12-01 18:23:25.621 18503 26413 I squarecore: librespot_playback::player: <Blank Space (Taylor's Version)> streaming as OGG_VORBIS_320
+12-01 18:23:25.763 18503 24366 W squarecore: librespot_connect::state::context: couldn't load context info because: context is not available. type: Default
+12-01 18:23:25.862 18503 24367 W squarecore: librespot_connect::spirc: SpircCommand::Activate will be ignored while already active
+12-01 18:23:25.878 18503 26416 I squarecore: librespot_playback::player: Loading <Blank Space (Taylor's Version)> with Spotify URI <spotify:track:45wMBGri1PORPjM9PwFfrS>
+12-01 18:23:25.879 18503 26416 I squarecore: librespot_playback::player: <Blank Space (Taylor's Version)> streaming as OGG_VORBIS_320
+12-01 18:23:26.069 18503 24367 W squarecore: librespot_connect::state::context: couldn't load context info because: context is not available. type: Default
+12-01 18:23:26.161 18503 26425 I squarecore: librespot_playback::player: Loading <Blank Space (Taylor's Version)> with Spotify URI <spotify:track:45wMBGri1PORPjM9PwFfrS>
+12-01 18:23:26.161 18503 26425 I squarecore: librespot_playback::player: <Blank Space (Taylor's Version)> streaming as OGG_VORBIS_320
+12-01 18:23:26.533 18503 24366 E squarecore: librespot_connect::spirc: Client specified an invalid argument { Response status code: 400 Bad Request }
+12-01 18:23:31.908 18503 24366 E squarecore: librespot_core::audio_key: error audio key 0 1
+12-01 18:23:31.913 18503 25270 W squarecore: librespot_core::audio_key: audio key refused, holding off for 30s
+12-01 18:23:31.918 18503 25270 W squarecore: librespot_playback::player: no key for <SpotifyId("36ir4kxEgKVhEq2YFMNcXA")>, not playing it undecrypted: Service unavailable { audio key error }
+12-01 18:23:31.988 18503 24366 E squarecore: librespot_core::audio_key: error audio key 0 1
+12-01 18:23:31.989 18503 26416 W squarecore: librespot_core::audio_key: audio key refused, holding off for 30s
+12-01 18:23:32.035 18503 24366 E squarecore: librespot_core::audio_key: error audio key 0 1
+12-01 18:23:32.037 18503 25292 W squarecore: librespot_core::audio_key: audio key refused, holding off for 30s
+12-01 18:23:32.039 18503 25292 W squarecore: librespot_playback::player: no key for <SpotifyId("36ir4kxEgKVhEq2YFMNcXA")>, not playing it undecrypted: Service unavailable { audio key error }
+12-01 18:23:32.101 18503 24367 E squarecore: librespot_core::audio_key: error audio key 0 1
+12-01 18:23:32.101 18503 24367 E squarecore: librespot_core::audio_key: error audio key 0 1
+12-01 18:23:32.101 18503 24367 E squarecore: librespot_core::audio_key: error audio key 0 1
+12-01 18:23:32.103 18503 26425 W squarecore: librespot_core::audio_key: audio key refused, holding off for 30s
+12-01 18:23:32.103 18503 25326 W squarecore: librespot_core::audio_key: audio key refused, holding off for 30s
+12-01 18:23:32.103 18503 25326 W squarecore: librespot_playback::player: no key for <SpotifyId("36ir4kxEgKVhEq2YFMNcXA")>, not playing it undecrypted: Service unavailable { audio key error }
+12-01 18:23:32.105 18503 26413 W squarecore: librespot_core::audio_key: audio key refused, holding off for 30s
+```
 
-## Key files
-- `app/src/main/java/com/music/bitchord/playback/PlaybackService.kt`
-- `app/src/main/java/com/music/bitchord/playback/StableSessionPlayer.kt`
+## Investigation findings (no code edits made)
+
+### 1) BitChord native start path
+- `app/src/main/java/com/music/bitchord/playback/SpotifyPlayer.kt` calls `NativePlayerEngine.ensureStarted()` before loading queue.
+- `app/src/main/java/com/music/bitchord/playback/NativePlayerEngine.kt`:
+  - Requires `SpotifySession.accessToken()`; returns false if token is null.
+  - Calls `NativeBridge.start(clientId=SpotifySession.CLIENT_ID, deviceName, deviceId, accessToken=token, credentialsDir=filesDir/librespot, cacheDir=cacheDir/librespot, language, bitrateKbps=320, crossfadeMs=0, listener=this)`.
+  - Has no fallback to stored librespot credentials when access token is unavailable.
+- `app/src/main/java/com/music/bitchord/auth/SpotifySession.kt` uses keymaster client ID `65b708073fc0480ea92a077233ca87bd`, loopback OAuth via `SpotifyOAuth`, stores encrypted tokens, refreshes with mutex.
+- `app/src/main/java/com/music/bitchord/auth/SpotifyOAuth.kt` uses same keymaster client ID and includes `streaming` scope.
+
+### 2) Square reference differences
+- `Square-reference/.../PlaybackService.kt` `connectEngine()`:
+  - Checks `EngineCredentials.exist(context)` (stored reusable librespot credential in `filesDir/librespot/reusable/credentials.json`).
+  - Gets `tokens.validAccessToken()`; if it fails but kept credentials exist, logs warning and passes empty `accessToken` to `NativeBridge.start` (lets librespot reuse stored credential).
+  - Starts engine on IO dispatcher, handles "already started" by shutdown+restart.
+  - Sets download root, skip fade, etc.
+- `Square-reference/.../auth/EngineCredentials.kt` exists; BitChord has no equivalent.
+- `native/src/engine.rs` in both repos accepts empty access token: `Credentials::with_access_token(accessToken)` only when non-empty, else `None`; comment says kept credential is preferred/reused. This means Square's empty-token fallback is intentional.
+
+### 3) Audio key refusal meaning
+- `native/vendor/librespot-core/src/audio_key.rs` logs `error audio key {:x} {:x}` and sends `AudioKeyError::AesKey`; retry/backoff logic reports "audio key refused, holding off for 30s". Code bytes seen: `0 1`.
+- This is an audio key decryption/access denial from Spotify/librespot session, not a UI routing crash. Possible causes to investigate:
+  - Account is not Spotify Premium / lacks playback entitlement for librespot.
+  - Token/session is not valid for playback key requests (wrong token type, expired/bad login5 exchange, stale stored credentials).
+  - Client ID/token mismatch (should be OK: keymaster ID used consistently).
+  - Track availability/market/alternative track issue (key failed for `36ir4kxEgKVhEq2YFMNcXA` while requested `45wMBGri1PORPjM9PwFfrS`).
+  - Native engine/session state issue (duplicate loads, spirc/context errors, 400 bad request seen earlier in log).
+
+## What GPT should do
+1. **Confirm entitlement/auth first**: add clear debug logging around SpotifySession token validity, account product/premium if available, NativePlayerEngine start result, `NativeBridge.isConnected`, and any native start errors. Make sure audio-key refusal is surfaced clearly to logs/UI diagnostics (without leaking secrets).
+2. **Compare BitChord startup with Square carefully**:
+   - Consider Square's `EngineCredentials.exist()` + empty-token fallback when reusable credentials exist.
+   - Verify credentialsDir/cacheDir/deviceId behavior matches Square/librespot expectations.
+   - Verify access token passed is the right token for login5/librespot playback (keymaster client ID match is present).
+3. **Investigate duplicate load**: `setMediaItems`/`SpotifyPlayer.Loading` appears 3x for one tap; ensure this doesn't put librespot into bad state.
+4. **Investigate the 400/spirc/context warnings**: `SpircCommand::Activate will be ignored while already active`, `context is not available`, and `Client specified an invalid argument { Response status code: 400 Bad Request }` may be related to loadQueue/context handling.
+5. **Check native/vendor parity with Square**: native core/vendor were copied from Square; confirm no BitChord-side patch/regression in engine startup, audio key handling, or JNI bridge.
+6. **If it's account/premium limitation**, report that clearly with evidence; do not fake playback. Do not use `preview_url`.
+7. **After fix**: push to `spotify-only`, monitor CI, delete transient libusb 618 failures, report commit SHA/run URLs, and give install/test steps.
+
+## Files to inspect
 - `app/src/main/java/com/music/bitchord/playback/SpotifyPlayer.kt`
 - `app/src/main/java/com/music/bitchord/playback/NativePlayerEngine.kt`
-- `app/src/main/java/com/music/bitchord/playback/NativeAudioOutput.kt`
+- `app/src/main/java/com/music/bitchord/playback/StableSessionPlayer.kt`
+- `app/src/main/java/com/music/bitchord/playback/PlaybackService.kt`
 - `app/src/main/java/dev/lelonio/square/nativecore/NativeBridge.kt`
 - `app/src/main/java/com/music/bitchord/auth/SpotifySession.kt`
-- `native/src/*`
+- `app/src/main/java/com/music/bitchord/auth/SpotifyOAuth.kt`
+- `native/src/engine.rs`
+- `native/vendor/librespot-core/src/audio_key.rs`
+- `native/vendor/librespot-connect/*` / playback as needed
+- Square refs: `PlaybackService.connectEngine()`, `EngineCredentials.kt`, `TokenStore.kt`, `LibrespotPlayer.kt`
 
-## What to do
-1. Trace exactly how a Spotify track tap enters playback (UI -> controller/session -> StableSessionPlayer/PlaybackService) and find why ExoPlayer resolves it.
-2. Compare with Square reference (`/root/Square-reference`) for correct NativeBridge/librespot startup, queue loading, event handling, and audio output.
-3. Ensure Spotify items never reach ExoPlayer's resolving data source as playable streams; route them only through SpotifyPlayer/native engine.
-4. Add clear debug logs for Spotify routing/engine start/loadQueue failures.
-5. Keep BitChord UI unchanged. No `preview_url`. Keep CanvasArtworkPlayer/motion art intact.
-6. Push fixes to `spotify-only`, monitor CI, delete transient libusb 618 failures, report hourly with commit SHA/run URLs/blockers.
-
-## Latest filtered logcat
-```text
-[trimmed to last 350 lines]
-12-01 17:32:24.228  1987  3049 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{5617902 u0 com.transsion.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher} mImeInputTarget: Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:24.257  5095  6128 I ScenesManager: newScene ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.dev.bitchord, topClass=com.music.bitchord.MainActivity, relPackage=com.dev.bitchord, relClass=com.music.bitchord.MainActivity, taskId=3917, userId=0, isTwinApp=false, isActivityChange=true, isResume=true, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1796117544257)
-12-01 17:32:24.612  1987  3676 I TranWifiSmartAssistantController: top app: com.dev.bitchord in white list: false ,Landscape screen: false
-12-01 17:32:24.612  1987  3679 I TranNfcSharingController: top app: com.dev.bitchord
-12-01 17:32:25.070  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13563](this:0xb4000079d7742470,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=5.91 dur=1014.86 max=781.90 min=16.33
-12-01 17:32:25.081  2503  2559 I Usf_ThermalService/ThermalEngine: [tran_thermal_engine] event=updateBoardTemperature, op=skip, vtShell=false, temp=41.058C, level=40, scene=multiwindowScene, fgPkg=com.dev.bitchord, fgAct=com.music.bitchord.LauncherDefault, screenOn=true, backlight=9, multiWin=true, gameMode=0, gameFuncMode=0, curFps=0, touch=false, limits{cpu=0,cluster0=0,cluster1=0,cluster2=0,gpu=0,isoCpu=0,brightness=0,refreshRate=0,limitFps=0,charge=0,modem=0,camera=0,torch=0,flash=0,wifi=0,hotspot=0,bt=0,volume=0,hbm=0,bgProcess=0}
-12-01 17:32:25.087  1987  3783 I ActivityManager: Background started FGS: Allowed [callingPackage: com.dev.bitchord; callingUid: 10443; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { xflg=0x4 cmp=com.dev.bitchord/com.music.bitchord.playback.PlaybackService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<null>; allowWiu:12; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:1; bindFromPackage:null: isBindService:false]
-12-01 17:32:25.099  1987  3783 I ITranUsageStatsService: reportEvent, pid = 3731, component = ComponentInfo{com.dev.bitchord/com.music.bitchord.playback.PlaybackService}, userId = 0, eventType = 19, instanceId = 0, taskRoot = null
-12-01 17:32:25.168 24411 29749 I om.dev.bitchord: Method exceeds compiler instruction limit: 31412 in void com.music.bitchord.MainActivityKt.BitChordApp-o3XDK20(boolean, float, float, com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop, com.music.bitchord.ui.MainViewModel, androidx.compose.runtime.Composer, int, int)
-12-01 17:32:25.220  1987  4954 W WindowManager: Changing focus from Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} to Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} displayId=0 Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7120 com.android.server.wm.WindowManagerService.addWindowInner:2289 com.android.server.wm.WindowManagerService.addWindow:2202 
-12-01 17:32:25.224  1987  4954 I WindowManager: updateSystemBarAttributes appearance:8, win appearance:24, opaqueAppearance:0, win:Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{ bounds=[0,0][1080,2400]}]
-12-01 17:32:25.291  1987  3049 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:25.313  4802  7498 I Kolun_AI.SN_SmartNotificationApi: [16.03.00.018]notificationClassification: pkg com.dev.bitchord, ch bitchord_playback, transport
-12-01 17:32:25.483  1246  1246 I MTK_APPList: [notifyAPPstate] multi_resumed_app_info[2] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid:24411, activityId:216709282, fps:-1, isMultiWindow:1
-12-01 17:32:25.579  1987  2563 I WindowManager: updateSystemBarAttributes appearance:16, win appearance:16, opaqueAppearance:0, win:Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{ bounds=[0,0][1080,2400]}]
-12-01 17:32:25.710  2503  2557 I Usf_appStateManager: uid: 10443    packageName:com.dev.bitchord ,isProgressing:true
-12-01 17:32:25.718  2503  2557 I Usf_appStateManager: uid: 10443    packageName:com.dev.bitchord ,isProgressing:false
-12-01 17:32:25.724  1987  2038 I WindowManager: System monitor finishDrawingWindow w: Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}; mDrawState = DRAW_PENDING
-12-01 17:32:25.766  1987  2038 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:25.900  1987  3783 I WindowManager: updateSystemBarAttributes appearance:24, win appearance:24, opaqueAppearance:0, win:Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{LIGHT_STATUS_BARS bounds=[0,0][1080,2400]}]
-12-01 17:32:25.901  1987  3783 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:25.901  1987  3783 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:25.962  1987  3783 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:26.018  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:26.050  1987  2054 I WindowManager: real show surface com.dev.bitchord/com.music.bitchord.LauncherDefault sc: Surface(name=com.dev.bitchord/com.music.bitchord.LauncherDefault)/@0x1ab2a77 win : Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:26.084  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13563](this:0xb4000079d7742470,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=59.13 dur=1014.72 max=33.68 min=14.86
-12-01 17:32:26.115  1987  2241 I ImeTracker: com.dev.bitchord:9a312256: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
-12-01 17:32:26.115  1987  2241 I input_debug: package: com.dev.bitchord mNeedShowSafeInput: false inputType: 0 methodMap: true isKeyguardShowing: false enable: 0 isSplitScreen: false
-12-01 17:32:26.125  1987  3783 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:26.152  1987  3783 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mImeInputTarget: Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:26.171  4652  4652 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1614 onStartInput(EditorInfo{EditorInfo{packageName=com.dev.bitchord, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[], initialToolType=0}}, false)
-12-01 17:32:26.185  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:26.313 24411 24411 I ImeTracker: com.dev.bitchord:9a312256: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
-12-01 17:32:26.320  1987  2038 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:26.403  1987  5149 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:26.426  1987  5149 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:26.480  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:26.494  1987  5149 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:26.750  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13569](this:0xb4000079d76d8ea0,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=12.83 dur=1013.41 max=166.49 min=32.81
-12-01 17:32:26.989  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:27.113  1987  3873 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:27.297 24411 29749 I om.dev.bitchord: Compiler allocated 4742KB to compile void com.music.bitchord.ui.player.CanvasArtworkPlayerKt.AndroidCanvasArtworkPlayer-WvW4uDQ(com.music.bitchord.data.canvas.CanvasArtwork, boolean, androidx.compose.ui.Modifier, com.music.bitchord.ui.player.CanvasContentMode, boolean, kotlin.jvm.functions.Function1, long, kotlin.jvm.functions.Function0, com.music.bitchord.ui.player.CanvasOrganicReveal, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, java.lang.Long, int, kotlin.jvm.functions.Function1, float, java.lang.Float, boolean, long, long, boolean, boolean, kotlin.jvm.functions.Function2, kotlin.jvm.functions.Function0, boolean, androidx.compose.runtime.Composer, int, int, int, int)
-12-01 17:32:27.444  1246  1246 I MTK_APPList: [notifyAPPstate] multi_resumed_app_info[2] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid:24411, activityId:216709282, fps:-1, isMultiWindow:1
-12-01 17:32:27.462 24411 31133 E MediaSessionImpl:       at com.music.bitchord.playback.PlaybackService$MediaLibraryCallback$onPlaybackResumption$1.invokeSuspend(PlaybackService.kt:10147)
-12-01 17:32:27.493  1987  3034 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:27.563  1246  1246 I MTK_APPList: [notifyAPPstate] multi_resumed_app_info[2] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid:24411, activityId:216709282, fps:-1, isMultiWindow:1
-12-01 17:32:27.648  2799  3200 E MediaResumeListener: Cannot resume with ComponentInfo{com.dev.bitchord/com.music.bitchord.playback.PlaybackService}
-12-01 17:32:27.702  1987  5137 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:27.782  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13569](this:0xb4000079d76d8ea0,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=52.35 dur=1031.49 max=100.18 min=15.64
-12-01 17:32:27.802 24411 24411 I VibratorManager: [SystemVibratorManager vibrate] going to service.vibrate for pkg: com.dev.bitchord
-12-01 17:32:27.818  1987  5137 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: com.dev.bitchord/androidx.media3.session.id.BitChordPlayback/36 (userId=0)
-12-01 17:32:27.835 24411  6594 I ApexCodecsLazy: Failed to load libcom.android.media.swcodec.apexcodecs.so: dlopen failed: library "libcom.android.media.swcodec.apexcodecs.so" not found
-12-01 17:32:27.841  1987  3873 I MediaFocusControl: requestAudioFocus() from uid/pid 10443/24411 AA=USAGE_MEDIA/CONTENT_TYPE_MUSIC clientId=android.media.AudioManager@27ea8a4androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@a27f60d callingPack=com.dev.bitchord req=1 flags=0x1 sdk=36
-12-01 17:32:27.849  1987  5137 W ForegroundServiceTypeLoggerModule: Logger should be tracking FGS types correctly for UID 10443 in package com.dev.bitchord
-12-01 17:32:27.849  1987  5137 I ITranUsageStatsService: reportEvent, pid = 3731, component = ComponentInfo{com.dev.bitchord/com.music.bitchord.playback.PlaybackService}, userId = 0, eventType = 20, instanceId = 0, taskRoot = null
-12-01 17:32:28.053 24411  6514 I VideoTrack: pkgName:com.dev.bitchord ,name=c2.mtk.avc.decoder
-12-01 17:32:28.088  2503  2559 I Usf_ThermalService/ThermalEngine: [tran_thermal_engine] event=updateBoardTemperature, op=skip, vtShell=false, temp=41.235C, level=41, scene=multiwindowScene, fgPkg=com.dev.bitchord, fgAct=com.music.bitchord.LauncherDefault, screenOn=true, backlight=9, multiWin=true, gameMode=0, gameFuncMode=0, curFps=0, touch=false, limits{cpu=0,cluster0=0,cluster1=0,cluster2=0,gpu=0,isoCpu=0,brightness=0,refreshRate=0,limitFps=0,charge=0,modem=0,camera=0,torch=0,flash=0,wifi=0,hotspot=0,bt=0,volume=0,hbm=0,bgProcess=0}
-12-01 17:32:28.161 24411  6592 W om.dev.bitchord: AIBinder_linkToDeath is being called with a non-null cookie and no onUnlink callback set. This might not be intended. AIBinder_DeathRecipient_setOnUnlinked should be called first.
-12-01 17:32:28.236  1987  3643 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:28.238  1987  3643 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mImeInputTarget: null
-12-01 17:32:28.249  1987  3643 W WindowManager: Changing focus from Window{aca12d2 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} to Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} displayId=0 Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7120 com.android.server.wm.RootWindowContainer.performSurfacePlacementNoTrace:833 com.android.server.wm.RootWindowContainer.performSurfacePlacement:815 
-12-01 17:32:28.252  1987  3643 I WindowManager: updateSystemBarAttributes appearance:16, win appearance:0, opaqueAppearance:0, win:Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{LIGHT_STATUS_BARS bounds=[0,0][1080,2400]}]
-12-01 17:32:28.254  1987  3643 I WindowManager: updateSystemBarAttributes appearance:0, win appearance:0, opaqueAppearance:0, win:Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{ bounds=[0,0][1080,2400]}]
-12-01 17:32:28.297  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13563](this:0xb4000079d7742470,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=5.87 dur=2212.92 max=1680.50 min=14.86
-12-01 17:32:28.352  1320  1361 I SurfaceFlinger: onHandleDestroyed: layerId=13566, name=aca12d2 com.dev.bitchord/com.music.bitchord.LauncherDefault#13566
-12-01 17:32:28.352  1320  1361 I SurfaceFlinger: onHandleDestroyed: layerId=13569, name=com.dev.bitchord/com.music.bitchord.LauncherDefault#13569
-12-01 17:32:28.371  1987  2241 I ImeTracker: com.dev.bitchord:1cb17d0d: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
-12-01 17:32:28.382  1987  2241 I input_debug: package: com.dev.bitchord mNeedShowSafeInput: false inputType: 0 methodMap: true isKeyguardShowing: false enable: 0 isSplitScreen: false
-12-01 17:32:28.386 24411 24411 I ImeTracker: com.dev.bitchord:1cb17d0d: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
-12-01 17:32:28.401  1987  4954 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: null mImeInputTarget: Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:28.403  4652  4652 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1614 onStartInput(EditorInfo{EditorInfo{packageName=com.dev.bitchord, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[], initialToolType=1}}, false)
-12-01 17:32:28.863  1987  2365 I thermalLightController: com.dev.bitchord
-12-01 17:32:29.275  1987  2856 I MediaSessionStack: onPlaybackStateChanged - Pushing session to top | record: com.dev.bitchord/androidx.media3.session.id.BitChordPlayback/36 (userId=0)
-12-01 17:32:29.292  1987  2856 I ActivityManager: Background started FGS: Allowed [callingPackage: com.dev.bitchord; callingUid: 10443; uidState: TOP ; uidBFSL: [BFSL]; intent: Intent { xflg=0x4 cmp=com.dev.bitchord/com.music.bitchord.playback.PlaybackService (has extras) }; code:PROC_STATE_TOP; tempAllowListReason:<null>; allowWiu:12; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:2; bindFromPackage:null: isBindService:false]
-12-01 17:32:29.296  1987  2856 I ITranUsageStatsService: reportEvent, pid = 3731, component = ComponentInfo{com.dev.bitchord/com.music.bitchord.playback.PlaybackService}, userId = 0, eventType = 19, instanceId = 0, taskRoot = null
-12-01 17:32:29.317  4802  5014 I Kolun_AI.SN_SmartNotificationApi: [16.03.00.018]notificationClassification: pkg com.dev.bitchord, ch bitchord_playback, transport
-12-01 17:32:29.329  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13563](this:0xb4000079d7742470,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=19.39 dur=1031.37 max=632.10 min=15.07
-12-01 17:32:29.364  1987  2037 W WindowManager: Changing focus from Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} to Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} displayId=0 Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7120 com.android.server.wm.WindowManagerService.addWindowInner:2289 com.android.server.wm.WindowManagerService.addWindow:2202 
-12-01 17:32:29.372  1987  2037 I WindowManager: updateSystemBarAttributes appearance:8, win appearance:24, opaqueAppearance:0, win:Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{ bounds=[0,0][1080,2400]}]
-12-01 17:32:29.420  1987  3873 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:29.597  1987  2856 I WindowManager: updateSystemBarAttributes appearance:16, win appearance:16, opaqueAppearance:0, win:Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{ bounds=[0,0][1080,2400]}]
-12-01 17:32:29.709  2503  2557 I Usf_appStateManager: uid: 10443    packageName:com.dev.bitchord ,isProgressing:true
-12-01 17:32:29.709  2503  2557 I Usf_appStateManager: uid: 10443    packageName:com.dev.bitchord ,isProgressing:false
-12-01 17:32:29.718  1987  3643 I WindowManager: System monitor finishDrawingWindow w: Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}; mDrawState = DRAW_PENDING
-12-01 17:32:29.740  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:29.740  1987  2054 I WindowManager:   isAnimating=false  okToAnimate=true  win=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:29.771  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:29.775  1987  2856 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:29.777  1987  2054 I WindowManager: real show surface com.dev.bitchord/com.music.bitchord.LauncherDefault sc: Surface(name=com.dev.bitchord/com.music.bitchord.LauncherDefault)/@0x546c2ab win : Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:29.832  1987  2037 I WindowManager: updateSystemBarAttributes appearance:24, win appearance:24, opaqueAppearance:0, win:Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}, appearanceRegions=[AppearanceRegion{LIGHT_STATUS_BARS bounds=[0,0][1080,2400]}]
-12-01 17:32:29.837  1987  2037 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:29.840  1987  2241 I ImeTracker: com.dev.bitchord:88f8384c: onRequestHide at ORIGIN_SERVER reason HIDE_UNSPECIFIED_WINDOW fromUser false
-12-01 17:32:29.841  1987  2241 I input_debug: package: com.dev.bitchord mNeedShowSafeInput: false inputType: 0 methodMap: true isKeyguardShowing: false enable: 0 isSplitScreen: false
-12-01 17:32:29.876  4652  4652 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1614 onStartInput(EditorInfo{EditorInfo{packageName=com.dev.bitchord, inputType=0, inputTypeString=NULL, enableLearning=false, autoCorrection=false, autoComplete=false, imeOptions=0, privateImeOptions=null, actionName=UNSPECIFIED, actionLabel=null, initialSelStart=-1, initialSelEnd=-1, initialCapsMode=0, label=null, fieldId=0, fieldName=null, extras=null, hintText=null, hintLocales=[], initialToolType=0}}, false)
-12-01 17:32:29.892  1987  3873 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mImeInputTarget: Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:29.911  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:29.982 24411 24411 I ImeTracker: com.dev.bitchord:88f8384c: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
-12-01 17:32:30.115  1987  2445 I rmsSS_DownloadState: download app list size :4,list:[com.termux.api, com.dev.bitchord, com.facebook.orca, com.transsion.personalizedService.xos]
-12-01 17:32:30.130  1987  2856 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:30.377  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13563](this:0xb4000079d7742470,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=51.53 dur=1048.00 max=83.40 min=15.15
-12-01 17:32:30.382  1987  2856 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:30.454  1987  3873 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:30.467  1987  2856 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:30.743  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13578](this:0xb4000079d76837c0,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=17.75 dur=1014.19 max=116.81 min=16.49
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal: Playback error
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:   androidx.media3.exoplayer.ExoPlaybackException: Source error
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:997)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at android.os.Handler.dispatchMessage(Handler.java:106)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at android.os.Looper.loopOnce(Looper.java:331)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at android.os.Looper.loop(Looper.java:440)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at android.os.HandlerThread.run(HandlerThread.java:85)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:   Caused by: java.io.IOException: Spotify tracks are played by Spotify, not resolved as streams
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.PlaybackService.onCreate$lambda$1(PlaybackService.kt:1647)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.PlaybackService$$ExternalSyntheticLambda6.resolveDataSpec(D8$$SyntheticClass:0)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.PlaybackService.onCreate$lambda$2(PlaybackService.kt:1979)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.PlaybackService$$ExternalSyntheticLambda7.resolveDataSpec(D8$$SyntheticClass:0)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.datasource.ResolvingDataSource.open(ResolvingDataSource.java:108)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:277)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.SmbDataSource$RoutingFactory$RoutingDataSource.open(SmbDataSource.kt:103)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.datasource.TeeDataSource.open(TeeDataSource.java:55)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.datasource.cache.CacheDataSource.openNextSource(CacheDataSource.java:802)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.datasource.cache.CacheDataSource.open(CacheDataSource.java:615)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.AudioCache$playbackFactory$1$1.open(AudioCache.kt:1224)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at com.music.bitchord.playback.MusicOnlyPlayback$holdingFactory$1$1.open(MusicOnlyPlayback.kt:122)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:89)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1298)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
-12-01 17:32:30.889 24411 29897 E ExoPlayerImplInternal:       at java.lang.Thread.run(Thread.java:1571)
-12-01 17:32:30.891  1987  2856 I MediaFocusControl: abandonAudioFocus() from uid/pid 10443/24411 clientId=android.media.AudioManager@27ea8a4androidx.media3.common.audio.AudioFocusManager$$ExternalSyntheticLambda0@a27f60d callingPack=com.dev.bitchord
-12-01 17:32:30.932 24411 24411 W BitChord: playback failed for spotify:track:1bZbknDAYUVMf3w9qNONJb at 0ms (ERROR_CODE_IO_UNSPECIFIED), attempt 4
-12-01 17:32:30.932 24411 24411 W BitChord: androidx.media3.exoplayer.ExoPlaybackException: Source error
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:997)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at android.os.Handler.dispatchMessage(Handler.java:106)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at android.os.Looper.loopOnce(Looper.java:331)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at android.os.Looper.loop(Looper.java:440)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at android.os.HandlerThread.run(HandlerThread.java:85)
-12-01 17:32:30.932 24411 24411 W BitChord: Caused by: java.io.IOException: Spotify tracks are played by Spotify, not resolved as streams
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService.onCreate$lambda$1(PlaybackService.kt:1647)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService$$ExternalSyntheticLambda6.resolveDataSpec(D8$$SyntheticClass:0)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService.onCreate$lambda$2(PlaybackService.kt:1979)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService$$ExternalSyntheticLambda7.resolveDataSpec(D8$$SyntheticClass:0)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.datasource.ResolvingDataSource.open(ResolvingDataSource.java:108)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:277)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.SmbDataSource$RoutingFactory$RoutingDataSource.open(SmbDataSource.kt:103)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.datasource.TeeDataSource.open(TeeDataSource.java:55)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.datasource.cache.CacheDataSource.openNextSource(CacheDataSource.java:802)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.datasource.cache.CacheDataSource.open(CacheDataSource.java:615)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.AudioCache$playbackFactory$1$1.open(AudioCache.kt:1224)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at com.music.bitchord.playback.MusicOnlyPlayback$holdingFactory$1$1.open(MusicOnlyPlayback.kt:122)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:89)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1298)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
-12-01 17:32:30.932 24411 24411 W BitChord: 	at java.lang.Thread.run(Thread.java:1571)
-12-01 17:32:30.933 24411 24411 W BitChord: Spotify playback error for spotify:track:1bZbknDAYUVMf3w9qNONJb: Source error; cause=Spotify tracks are played by Spotify, not resolved as streams
-12-01 17:32:30.933 24411 24411 W BitChord: androidx.media3.exoplayer.ExoPlaybackException: Source error
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleIoException(ExoPlayerImplInternal.java:1021)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage(ExoPlayerImplInternal.java:997)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at android.os.Handler.dispatchMessage(Handler.java:106)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at android.os.Looper.loopOnce(Looper.java:331)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at android.os.Looper.loop(Looper.java:440)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at android.os.HandlerThread.run(HandlerThread.java:85)
-12-01 17:32:30.933 24411 24411 W BitChord: Caused by: java.io.IOException: Spotify tracks are played by Spotify, not resolved as streams
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService.onCreate$lambda$1(PlaybackService.kt:1647)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService$$ExternalSyntheticLambda6.resolveDataSpec(D8$$SyntheticClass:0)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService.onCreate$lambda$2(PlaybackService.kt:1979)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.PlaybackService$$ExternalSyntheticLambda7.resolveDataSpec(D8$$SyntheticClass:0)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.datasource.ResolvingDataSource.open(ResolvingDataSource.java:108)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.datasource.DefaultDataSource.open(DefaultDataSource.java:277)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.SmbDataSource$RoutingFactory$RoutingDataSource.open(SmbDataSource.kt:103)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.datasource.TeeDataSource.open(TeeDataSource.java:55)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.datasource.cache.CacheDataSource.openNextSource(CacheDataSource.java:802)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.datasource.cache.CacheDataSource.open(CacheDataSource.java:615)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.AudioCache$playbackFactory$1$1.open(AudioCache.kt:1224)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at com.music.bitchord.playback.MusicOnlyPlayback$holdingFactory$1$1.open(MusicOnlyPlayback.kt:122)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.datasource.StatsDataSource.open(StatsDataSource.java:89)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.exoplayer.source.ProgressiveMediaPeriod$ExtractingLoadable.load(ProgressiveMediaPeriod.java:1298)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at androidx.media3.exoplayer.upstream.Loader$LoadTask.run(Loader.java:453)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1100)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:624)
-12-01 17:32:30.933 24411 24411 W BitChord: 	at java.lang.Thread.run(Thread.java:1571)
-12-01 17:32:30.963 24411 24411 W BitChord: Spotify playback error: ERROR_CODE_IO_UNSPECIFIED — and nothing after it in the queue
-12-01 17:32:30.985  1987  2856 I ActivityManager: Background started FGS: Allowed [callingPackage: com.android.systemui; callingUid: 10138; uidState: PER ; uidBFSL: [BFSL]; intent: Intent { act=android.media.browse.MediaBrowserService xflg=0x4 cmp=com.dev.bitchord/com.music.bitchord.playback.PlaybackService }; code:PROC_STATE_PERSISTENT; tempAllowListReason:<null>; allowWiu:10; targetSdkVersion:36; callerTargetSdkVersion:36; startForegroundCount:3; bindFromPackage:null: isBindService:true]
-12-01 17:32:31.014  1987  3643 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:31.084  1987  2856 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:31.091  2503  2559 I Usf_ThermalService/ThermalEngine: [tran_thermal_engine] event=updateBoardTemperature, op=skip, vtShell=false, temp=41.352C, level=41, scene=multiwindowScene, fgPkg=com.dev.bitchord, fgAct=com.music.bitchord.LauncherDefault, screenOn=true, backlight=9, multiWin=true, gameMode=0, gameFuncMode=0, curFps=0, touch=false, limits{cpu=0,cluster0=0,cluster1=0,cluster2=0,gpu=0,isoCpu=0,brightness=0,refreshRate=0,limitFps=0,charge=0,modem=0,camera=0,torch=0,flash=0,wifi=0,hotspot=0,bt=0,volume=0,hbm=0,bgProcess=0}
-12-01 17:32:31.184 24411  6734 W om.dev.bitchord: AIBinder_linkToDeath is being called with a non-null cookie and no onUnlink callback set. This might not be intended. AIBinder_DeathRecipient_setOnUnlinked should be called first.
-12-01 17:32:31.198 24411 29749 I om.dev.bitchord: Method exceeds compiler instruction limit: 31412 in void com.music.bitchord.MainActivityKt.BitChordApp-o3XDK20(boolean, float, float, com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop, com.music.bitchord.ui.MainViewModel, androidx.compose.runtime.Composer, int, int)
-12-01 17:32:31.215  4802  5014 I Kolun_AI.SN_SmartNotificationApi: [16.03.00.018]notificationClassification: pkg com.dev.bitchord, ch bitchord_playback, transport
-12-01 17:32:31.267 24411  6713 I VideoTrack: pkgName:com.dev.bitchord ,name=c2.mtk.avc.decoder
-12-01 17:32:31.300 24411  6733 W om.dev.bitchord: AIBinder_linkToDeath is being called with a non-null cookie and no onUnlink callback set. This might not be intended. AIBinder_DeathRecipient_setOnUnlinked should be called first.
-12-01 17:32:31.388  1987  2037 I Transition:  syncId = -1, mSyncId = 696, recentAnim = false, wc = Task{fa9aa69 #3917 type=standard A=10443:com.dev.bitchord},wc.requestVisible = true, wc.visible = true
-12-01 17:32:31.405  1987  2037 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.407  1987  2037 I TransitionHelper: updateFlagsFromDynamicIslandToWindow pkgName = com.dev.bitchord flagsArr[0] = 0
-12-01 17:32:31.407  1987  2037 I TransitionHelper: updateFlagsSimplifyAnimByLauncher pkgName = com.dev.bitchord flagsArr[0] = 0 mSimplifyAnimLaunchBounds: Rect(831, 1592 - 996, 1757)
-12-01 17:32:31.412  1987  2037 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.416  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.435  1246  1246 I MTK_APPList: [notifyAPPstate] multi_resumed_app_info[2] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid:24411, activityId:216709282, fps:-1, isMultiWindow:1
-12-01 17:32:31.443  1987  2233 I InputDispatcher: Touch is slipping out of window 9a45ea0 Taskbar into window 613edba com.dev.bitchord/com.music.bitchord.LauncherDefault in display 0
-12-01 17:32:31.443  1987  2563 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.469  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.497  1987  2563 I InputDispatcher: Channel [Gesture Monitor] swipe-up is stealing input gesture for device 7 from [[Gesture Monitor] TranMultiEventDispatcher, [Gesture Monitor] edge-swipe, [Gesture Monitor] TranGestureMonitor, [Gesture Monitor] TranGestureMonitor, 613edba com.dev.bitchord/com.music.bitchord.LauncherDefault]
-12-01 17:32:31.500  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.503  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.505  1246  1246 I MTK_APPList: [notifyAPPstate] pc:1, com.dev.bitchord => com.transsion.launcher3
-12-01 17:32:31.513  1246  1246 I MTK_APPList: [notifyAPPstate] multi_resumed_app_info[2] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid:24411, activityId:216709282, fps:-1, isMultiWindow:1
-12-01 17:32:31.526  1987  2563 I HS/TranUsfAppState: APP_SWITCH uid:10137 pkgName:com.transsion.launcher3 prevUid:10443 prevPkgName:com.dev.bitchord
-12-01 17:32:31.536  1987  3034 I PowerHalWrapper: amsBoostNotify pid:24411,activity:com.music.bitchord.LauncherDefault, package:com.dev.bitchord, mProcessCreatePackcom.blackmagicdesign.android.blackmagiccam 
-12-01 17:32:31.538  1987  3034 I ScnModule: [GameDetection] requestedPermissions1/1:: com.dev.bitchord:: [android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE, android.permission.WAKE_LOCK, android.permission.FOREGROUND_SERVICE, android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK, android.permission.FOREGROUND_SERVICE_DATA_SYNC, android.permission.POST_NOTIFICATIONS, android.permission.VIBRATE, android.permission.MODIFY_AUDIO_SETTINGS, android.permission.BLUETOOTH_CONNECT, android.permission.REQUEST_INSTALL_PACKAGES, android.permission.READ_MEDIA_AUDIO, android.permission.RECEIVE_BOOT_COMPLETED, com.dev.bitchord.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] 
-12-01 17:32:31.538  1987  3034 I ScnModule: [GameDetection] numOfPermissiom:: com.dev.bitchord:: 14 
-12-01 17:32:31.539  1987  3034 I ScnModule: [GameDetection] inputPermissions:: com.dev.bitchord:: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] 
-12-01 17:32:31.539  1987  3034 I ScnModule: [GameDetection] inputGameFeature:: com.dev.bitchord:: [-1.20775, 0.0, 0.0, 0.0] 
-12-01 17:32:31.539  1987  3034 I ScnModule: [GameDetection] GamePredictor:: com.dev.bitchord:: nonGame:9.9087,isGame:-10.7117 
-12-01 17:32:31.539  1987  3034 I mtkpower_client: [PowerHal_Wrap_notifyAppState] com.dev.bitchord/com.music.bitchord.LauncherDefault pid=24411 activityId:216709282 state:0
-12-01 17:32:31.557  2503  2557 I Usf_appStateManager: uid: 10443    packageName:com.dev.bitchord ,isProgressing:true
-12-01 17:32:31.559  2503  2557 I Usf_appStateManager: uid: 10443    packageName:com.dev.bitchord ,isProgressing:false
-12-01 17:32:31.586  1246  1246 I MTK_APPList: [notifyAPPstate] act com.music.bitchord.LauncherDefault => com.android.launcher3.uioverrides.QuickstepLauncher
-12-01 17:32:31.586  1246  1246 I vendor.mediatek.hardware.mtkpower_applist-service.mediatek: packName: com.dev.bitchord actName: com.music.bitchord.LauncherDefault pid: 24411 activityId: 216709282 uid: 10443 state: 0
-12-01 17:32:31.586  1246  1246 I MTK_APPList: [notifyAPPstate] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid=24411, activityId=216709282, uid=10443, mode:Normal state:PAUSED, fps:-1, win:1
-12-01 17:32:31.657  1987  4954 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:31.673  1987  3049 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.701  3731  3731 I TAB.AppPredictManager: onBusEvent com.dev.bitchord false
-12-01 17:32:31.713  5095  6128 I ScenesManager: newScene ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.dev.bitchord, topClass=com.music.bitchord.MainActivity, relPackage=com.dev.bitchord, relClass=com.music.bitchord.MainActivity, taskId=3917, userId=0, isTwinApp=false, isActivityChange=false, isResume=true, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1796117551713)
-12-01 17:32:31.767  4802  5492 I SimpleEventAdapt: onAppForegroundEvent get com.dev.bitchord, false
-12-01 17:32:31.821  4802 29050 I Kolun_AI.SystemEventSubscribe: [16.03.00.018] onPublishData {"type":"app_foreground","time":1796117551779,"data":"{\"isForeground\":false,\"packageName\":\"com.dev.bitchord\"}","provider":"dc","user_id":0}
-12-01 17:32:31.833  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13578](this:0xb4000079d76837c0,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=38.54 dur=1089.85 max=166.44 min=15.76
-12-01 17:32:31.842 24411 29755 W om.dev.bitchord: Suspending all threads took: 15.805ms
-12-01 17:32:31.847 24411 29755 W om.dev.bitchord: Cleared Reference was only reachable from finalizer (only reported once)
-12-01 17:32:31.821  4802 29050 I Kolun_AI.SystemEventSubscribeheh: [16.03.00.018]SimpleEventBus post event AppForegroundEvent{mPackageName='com.dev.bitchord', mIsForeground=false} 1796117551779
-12-01 17:32:31.872  4802  5088 I Kolun_AI.SceneIdentify: [16.03.00.018]onBusEvent AppForegroundEvent   com.dev.bitchord, false, SceneIdentify
-12-01 17:32:31.873  4802  5088 I Kolun_AI.SceneIdentify: [16.03.00.018]checkShortVideo com.dev.bitchord false 
-12-01 17:32:31.874  4802  5088 I Kolun_AI.SceneIdentify: [16.03.00.018]checkGameOut  com.dev.bitchord, 
-12-01 17:32:31.874  4802  5088 I Kolun_AI.SceneIdentify: [16.03.00.018]checkSocialOut  com.dev.bitchord, 
-12-01 17:32:31.883  1320  1320 I BufferQueueProducer: [com.dev.bitchord/com.music.bitchord.LauncherDefault#13563](this:0xb4000079d7742470,id:-1,api:0,p:-1,c:1320) queueBuffer: fps=17.27 dur=1505.90 max=773.90 min=16.09
-12-01 17:32:31.893  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.897  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:31.924  1987  2105 W WindowManager: Changing focus from Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} to Window{5617902 u0 com.transsion.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher} displayId=0 Callers=com.android.server.wm.RootWindowContainer.updateFocusedWindowLocked:532 com.android.server.wm.WindowManagerService.updateFocusedWindowLocked:7120 com.android.server.wm.ActivityTaskManagerService.setLastResumedActivityUncheckLocked:5804 com.android.server.wm.ActivityTaskManagerService.setFocusedTask:2417 
-12-01 17:32:31.927  1987  2053 I ITranUsageStatsService: reportEvent, pid = 3731, component = ComponentInfo{com.dev.bitchord/com.music.bitchord.MainActivity}, userId = 0, eventType = 2, instanceId = 56605934, taskRoot = ComponentInfo{com.dev.bitchord/com.music.bitchord.MainActivity}
-12-01 17:32:31.992  4802  5492 I SimpleEventAdapt: onActivityEvent get com.dev.bitchord, com.music.bitchord.MainActivity,false
-12-01 17:32:32.002  4802 29050 I Kolun_AI.SystemEventSubscribe: [16.03.00.018] onPublishData {"type":"activity_event","time":1796117551993,"data":"{\"className\":\"com.music.bitchord.MainActivity\",\"isResumed\":false,\"packageName\":\"com.dev.bitchord\"}","provider":"dc","user_id":0}
-12-01 17:32:32.013  1987  2054 I WindowManager: shouldSkipFirstWindowDrawn is childwindow this=Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mAttrs={(0,0)(fillxfill) gr=CENTER sim={adjust=nothing} layoutInDisplayCutoutMode=always ty=APPLICATION fmt=TRANSPARENT
-12-01 17:32:32.062  1320  1360 I SurfaceFlinger: onHandleDestroyed: layerId=13557, name=37e2933 ActivityRecordInputSink com.dev.bitchord/com.music.bitchord.MainActivity#13557
-12-01 17:32:32.121 24411 29749 I om.dev.bitchord: JIT allocated 52KB for stack maps of kotlin.Unit com.music.bitchord.MainActivityKt.BitChordApp_o3XDK20$lambda$410$10$0$2$3(com.music.bitchord.ui.navigation.AppRoute, com.music.bitchord.playback.PlayerState, com.music.bitchord.ui.MainViewModel, androidx.compose.foundation.lazy.LazyListState, kotlinx.coroutines.CoroutineScope, kotlin.jvm.functions.Function0, androidx.media3.session.MediaController, java.lang.String, kotlin.jvm.functions.Function1, androidx.compose.foundation.layout.PaddingValues, androidx.compose.foundation.lazy.grid.LazyGridState, kotlin.jvm.functions.Function2, com.music.bitchord.ui.replay.ReplayState, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableState, kotlin.jvm.functions.Function2, java.lang.String, android.content.Context, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.foundation.lazy.LazyListState, boolean, com.music.bitchord.ui.navigation.AppNavigator, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, float, androidx.compose.runtime.MutableState, com.music.bitchord.data.model.DetailPage, java.util.Map, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, com.music.bitchord.data.model.DetailPage, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, java.util.List, com.music.bitchord.data.model.DetailPage, androidx.compose.foundation.lazy.LazyListState, com.music.bitchord.data.model.HomeShelf, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableState, com.music.bitchord.data.settings.SongSort, com.music.bitchord.ui.navigation.AppDestination, kotlin.jvm.functions.Function2, com.music.bitchord.data.model.UiState, androidx.compose.foundation.lazy.LazyListState, androidx.compose.material3.pulltorefresh.PullToRefreshState, boolean, com.music.bitchord.ui.screens.ReplayYearBadge, androidx.compose.foundation.lazy.LazyListState, androidx.compose.material3.pulltorefresh.PullToRefreshState, androidx.compose.foundation.lazy.LazyListState, java.lang.String, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, java.lang.String, androidx.compose.foundation.lazy.LazyListState, androidx.compose.material3.pulltorefresh.PullToRefreshState, androidx.compose.foundation.lazy.LazyListState, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, androidx.compose.material3.pulltorefresh.PullToRefreshState, java.util.List, java.util.List, androidx.compose.runtime.State, androidx.compose.runtime.MutableIntState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.foundation.lazy.grid.LazyGridState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, com.music.bitchord.ui.screens.DriveBackupAlerts, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, kotlin.jvm.functions.Function1, androidx.compose.runtime.State, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableIntState, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.r
-12-01 17:32:32.141  1987  2186 W PackageConfigPersister: App-specific configuration not found for packageName: com.dev.bitchord and userId: 0
-12-01 17:32:32.142  1987  2856 I WindowManager: from lastthunderback to other, hide inset, so reset insettarget ime state lastInThunderback: false currentInThunderback: false lastImeInputTarget: Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault} mImeInputTarget: Window{5617902 u0 com.transsion.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}
-12-01 17:32:32.149 24411 29749 I om.dev.bitchord: Compiler allocated 17MB to compile kotlin.Unit com.music.bitchord.MainActivityKt.BitChordApp_o3XDK20$lambda$410$10$0$2$3(com.music.bitchord.ui.navigation.AppRoute, com.music.bitchord.playback.PlayerState, com.music.bitchord.ui.MainViewModel, androidx.compose.foundation.lazy.LazyListState, kotlinx.coroutines.CoroutineScope, kotlin.jvm.functions.Function0, androidx.media3.session.MediaController, java.lang.String, kotlin.jvm.functions.Function1, androidx.compose.foundation.layout.PaddingValues, androidx.compose.foundation.lazy.grid.LazyGridState, kotlin.jvm.functions.Function2, com.music.bitchord.ui.replay.ReplayState, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableState, kotlin.jvm.functions.Function2, java.lang.String, android.content.Context, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.foundation.lazy.LazyListState, boolean, com.music.bitchord.ui.navigation.AppNavigator, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, float, androidx.compose.runtime.MutableState, com.music.bitchord.data.model.DetailPage, java.util.Map, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, com.music.bitchord.data.model.DetailPage, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, java.util.List, com.music.bitchord.data.model.DetailPage, androidx.compose.foundation.lazy.LazyListState, com.music.bitchord.data.model.HomeShelf, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableState, com.music.bitchord.data.settings.SongSort, com.music.bitchord.ui.navigation.AppDestination, kotlin.jvm.functions.Function2, com.music.bitchord.data.model.UiState, androidx.compose.foundation.lazy.LazyListState, androidx.compose.material3.pulltorefresh.PullToRefreshState, boolean, com.music.bitchord.ui.screens.ReplayYearBadge, androidx.compose.foundation.lazy.LazyListState, androidx.compose.material3.pulltorefresh.PullToRefreshState, androidx.compose.foundation.lazy.LazyListState, java.lang.String, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, java.lang.String, androidx.compose.foundation.lazy.LazyListState, androidx.compose.material3.pulltorefresh.PullToRefreshState, androidx.compose.foundation.lazy.LazyListState, kotlin.jvm.functions.Function1, kotlin.jvm.functions.Function1, androidx.compose.material3.pulltorefresh.PullToRefreshState, java.util.List, java.util.List, androidx.compose.runtime.State, androidx.compose.runtime.MutableIntState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.foundation.lazy.grid.LazyGridState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, com.music.bitchord.ui.screens.DriveBackupAlerts, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, kotlin.jvm.functions.Function1, androidx.compose.runtime.State, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.runtime.MutableState, androidx.compose.runtime.MutableState, kotlin.jvm.functions.Function1, androidx.compose.runtime.MutableIntState, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.runtime.State, androidx.compose.run
-12-01 17:32:32.256  2434  2886 I RecentsView: removeTaskInternalBySwipeUpCleanRms callPkg = com.transsion.launcher3, callerPid = 2434, taskPackageName = com.dev.bitchord, taskId = 3917, taskIdsOld = [3917]
-12-01 17:32:32.340  2443  2530 I rms_SwipeUpCleanPolicy: removeTask :com.dev.bitchord, remove task app with kill!
-12-01 17:32:32.357  1987  2186 I PowerHalWrapper: amsBoostNotify pid:24411,activity:com.music.bitchord.LauncherDefault, package:com.dev.bitchord, mProcessCreatePackcom.blackmagicdesign.android.blackmagiccam 
-12-01 17:32:32.358  1987  2186 I ScnModule: [GameDetection] requestedPermissions1/1:: com.dev.bitchord:: [android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE, android.permission.WAKE_LOCK, android.permission.FOREGROUND_SERVICE, android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK, android.permission.FOREGROUND_SERVICE_DATA_SYNC, android.permission.POST_NOTIFICATIONS, android.permission.VIBRATE, android.permission.MODIFY_AUDIO_SETTINGS, android.permission.BLUETOOTH_CONNECT, android.permission.REQUEST_INSTALL_PACKAGES, android.permission.READ_MEDIA_AUDIO, android.permission.RECEIVE_BOOT_COMPLETED, com.dev.bitchord.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] 
-12-01 17:32:32.358  1987  2186 I ScnModule: [GameDetection] numOfPermissiom:: com.dev.bitchord:: 14 
-12-01 17:32:32.359  1987  2186 I ScnModule: [GameDetection] inputPermissions:: com.dev.bitchord:: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] 
-12-01 17:32:32.359  1987  2186 I ScnModule: [GameDetection] inputGameFeature:: com.dev.bitchord:: [-1.20775, 0.0, 0.0, 0.0] 
-12-01 17:32:32.359  1987  2186 I ScnModule: [GameDetection] GamePredictor:: com.dev.bitchord:: nonGame:9.9087,isGame:-10.7117 
-12-01 17:32:32.359  1987  2186 I mtkpower_client: [PowerHal_Wrap_notifyAppState] com.dev.bitchord/com.music.bitchord.LauncherDefault pid=24411 activityId:216709282 state:0
-12-01 17:32:32.359  1246  1246 I vendor.mediatek.hardware.mtkpower_applist-service.mediatek: packName: com.dev.bitchord actName: com.music.bitchord.LauncherDefault pid: 24411 activityId: 216709282 uid: 10443 state: 0
-12-01 17:32:32.359  1246  1246 I MTK_APPList: [notifyAPPstate] com.dev.bitchord/com.music.bitchord.LauncherDefault, pid=24411, activityId=216709282, uid=10443, mode:Normal state:PAUSED, fps:-1, win:1
-12-01 17:32:32.378  2503  2847 I Usf_Hiber/appStateHandler: removeTask: uid=10443, packageName=com.dev.bitchord, reason=remove-task.
-12-01 17:32:32.399  2503  2557 I Usf_appStateManager: handleUpdateTaskOverLap uid: 10443    packageName:com.dev.bitchord remove
-12-01 17:32:32.450  2443  2530 I rms_SwipeUpCleanPolicy:  kill proc pid: 24411,uid 10443 proc: com.dev.bitchord
-12-01 17:32:32.487  1987  2071 I tranpm_dfx_process_died: ApplicationExitInfo(timestamp=12/1/26, 5:32 PM pid=24411 realUid=10443 packageUid=10443 definingUid=10443 user=0 process=com.dev.bitchord reason=13 (OTHER KILLS BY SYSTEM) subreason=101 (Swipe-up clean) status=0 importance=100 pss=532MB rss=360MB description=manual_swipUpClean state=empty trace=null exitInfoExt=TranApplicationExitInfoExt{mRecentid=-1, mIsMainProcess=true, mVmsize=19142040, mVmlock=0, mVmHWM=-1, mVmRss=416144, mRssAnon=140556, mRssFile=257048, mRssShmem=18540, mVmSwap=207600, mWorkingState=6, mSchedGroup=2, mOomAdj=50, mHostingType='activity, mAlivetime=436151, mIsHiber=false, mHibertime=-1, mHiberReason='-1, mLruReason='fg-service-act}
-12-01 17:32:32.567  5095  5777 I TurboSceneManager: handlerTurboStart  currentPackage = com.dev.bitchord  pkgName = com.transsion.launcher3  className = com.android.launcher3.uioverrides.QuickstepLauncher
-12-01 17:32:32.895  1987  5149 I ActivityManager: Process com.dev.bitchord (pid 24411) has died: fg +50 FGS 
-12-01 17:32:32.897  1987  2969 I WindowManager: WIN DEATH: Window{613edba u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:32.906  1987  2185 I MR2ServiceImpl: unregisterRouter2 | package: com.dev.bitchord, router id: 28, died: true
-12-01 17:32:32.901  1987  5151 I MediaSessionStack: removeSession | record: com.dev.bitchord/androidx.media3.session.id.BitChordPlayback/36 (userId=0)
-12-01 17:32:32.935  2443  2489 I CpuAbnormalPolicy: proc com.dev.bitchord has died , remove it's record
-12-01 17:32:32.928  2799  3387 I Dy(260902)_StatusDataDispatcher: processList:[com.dev.bitchord, com.termux], newList=[com.transsion.launcher3, com.termux]
-12-01 17:32:32.947  1987  2969 I WindowManager: WIN DEATH: Window{8355df3 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:32.974  1320  1320 I SurfaceFlinger: onHandleDestroyed: layerId=13021, name=8355df3 com.dev.bitchord/com.music.bitchord.LauncherDefault#13021
-12-01 17:32:32.974  1320  1320 I SurfaceFlinger: onHandleDestroyed: layerId=13563, name=com.dev.bitchord/com.music.bitchord.LauncherDefault#13563
-12-01 17:32:32.974  1320  1320 I SurfaceFlinger: onHandleDestroyed: layerId=13575, name=613edba com.dev.bitchord/com.music.bitchord.LauncherDefault#13575
-12-01 17:32:32.974  1320  1320 I SurfaceFlinger: onHandleDestroyed: layerId=13578, name=com.dev.bitchord/com.music.bitchord.LauncherDefault#13578
-12-01 17:32:32.977  1987  5149 W ActivityManager: Scheduling restart of crashed service com.dev.bitchord/com.music.bitchord.playback.PlaybackService in 410152ms for start-requested
-12-01 17:32:32.978  1987  5149 I START_DEBUG: remove ALL_TIMEOUT cleanup   ProcessRecord :ProcessRecord{d9c2081 24411:com.dev.bitchord/u0a443}
-12-01 17:32:32.978  3731  9222 I TAB.tads.CriticalAppPackageMonitor: onProcessDied: com.dev.bitchord, 24411, 10443, [com.transsion.zahooc], []
-12-01 17:32:32.978  1987  5149 I TranProcessListImpl:  inMuteProcessList : packageName = com.dev.bitchord, pid = 0
-12-01 17:32:32.980  1987  5149 I ScnModule: [GameDetection] requestedPermissions1/1:: com.dev.bitchord:: [android.permission.INTERNET, android.permission.ACCESS_NETWORK_STATE, android.permission.WAKE_LOCK, android.permission.FOREGROUND_SERVICE, android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK, android.permission.FOREGROUND_SERVICE_DATA_SYNC, android.permission.POST_NOTIFICATIONS, android.permission.VIBRATE, android.permission.MODIFY_AUDIO_SETTINGS, android.permission.BLUETOOTH_CONNECT, android.permission.REQUEST_INSTALL_PACKAGES, android.permission.READ_MEDIA_AUDIO, android.permission.RECEIVE_BOOT_COMPLETED, com.dev.bitchord.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION] 
-12-01 17:32:32.980  1987  5149 I ScnModule: [GameDetection] numOfPermissiom:: com.dev.bitchord:: 14 
-12-01 17:32:32.980  1987  5149 I ScnModule: [GameDetection] inputPermissions:: com.dev.bitchord:: [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] 
-12-01 17:32:32.980  1987  5149 I ScnModule: [GameDetection] inputGameFeature:: com.dev.bitchord:: [-1.20775, 0.0, 0.0, 0.0] 
-12-01 17:32:32.980  1987  5149 I ScnModule: [GameDetection] GamePredictor:: com.dev.bitchord:: nonGame:9.9087,isGame:-10.7117 
-12-01 17:32:32.980  1987  5149 I mtkpower_client: [PowerHal_Wrap_notifyAppState] com.dev.bitchord/com.dev.bitchord pid=24411 activityId:24411 state:3
-12-01 17:32:32.980  1246  1246 I vendor.mediatek.hardware.mtkpower_applist-service.mediatek: packName: com.dev.bitchord actName: com.dev.bitchord pid: 24411 activityId: 24411 uid: 10443 state: 3
-12-01 17:32:32.981  1246  1246 I MTK_APPList: [notifyAPPstate] com.dev.bitchord/com.dev.bitchord, pid=24411, activityId=24411, uid=10443, mode:Normal state:DEAD, fps:-1, win:1
-12-01 17:32:32.981  1246  1246 I MTK_APPList: [notifyAPPstate] pack:com.dev.bitchord, pid:24411, STATE_DEAD
-12-01 17:32:33.008  1320  1320 I SurfaceFlinger: onHandleDestroyed: layerId=13012, name=ActivityRecord{216709282 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t3917}#13012
-12-01 17:32:33.013  1987  2053 I ITranUsageStatsService: reportEvent, pid = 3731, component = ComponentInfo{com.dev.bitchord/com.music.bitchord.MainActivity}, userId = 0, eventType = 24, instanceId = 56605934, taskRoot = null
-12-01 17:32:33.052  2434  2434 I LauncherPreAnalytics: postAthenaEvent tid = 9461 eventName = launcher_icon_click bundle = Bundle[{badge_style=1, is_folder=0, pkg=com.dev.bitchord, grid=4x6, time=1796117553052, position=3-5, page_num=2, location=desktop, badge_num=0}]
-12-01 17:32:33.061  1987  2563 I TranCustomizedTransitionAnimController: TranDynamicBarAnimControllerImpl setSimplifyAnimByLauncherType pkgName:com.dev.bitchord
-12-01 17:32:33.061  1987  2563 E TranCustomizedTransitionAnimController: end setSimplifyAnimByLauncherType mSimplifyAnimOpenPkgName:com.dev.bitchord simplifyAnimByLauncherType:1
-12-01 17:32:33.070  1987  2563 I AppLockLice: onActivityStarterIntercept: callingPackage = com.transsion.launcher3, aInfo.packageName:com.dev.bitchord,mComeLockPkgList =[]
-12-01 17:32:33.071  1987  2098 W TranPerf-PreStartAppFeature: PreStartAppFeature: com.dev.bitchord
-12-01 17:32:33.072  1987  2098 I TranCustomizedTransitionAnimController: TranDynamicBarAnimControllerImpl setSimplifyAnimByLauncherType pkgName:com.dev.bitchord
-12-01 17:32:33.072  1987  2098 E TranCustomizedTransitionAnimController: end setSimplifyAnimByLauncherType mSimplifyAnimOpenPkgName:com.dev.bitchord simplifyAnimByLauncherType:1
-12-01 17:32:33.076  1987  2563 I Transition:  syncId = -1, mSyncId = 697, recentAnim = false, wc = ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault,wc.requestVisible = false, wc.visible = false
-12-01 17:32:33.079  1987  2563 I ActivityTaskManager: needHookReparentToDefaultDisplay: sourceRecord = ActivityRecord{13498837 u0 com.transsion.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher t2},r = ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t-1}, tda = null
-12-01 17:32:33.082  1987  2563 I Transition:  syncId = -1, mSyncId = 697, recentAnim = false, wc = Task{a435097 #3922 type=standard A=10443:com.dev.bitchord},wc.requestVisible = false, wc.visible = false
-12-01 17:32:33.087  5095  6562 I ScenesManager: handlerTaskChange new TaskId com.dev.bitchord3922 old TaskId 
-12-01 17:32:33.088  5095  6562 I SmartPanelService: onTaskCreated mCreateTaskId = com.dev.bitchord3922
-12-01 17:32:33.090  1987  2563 I ActivityTaskManager: Add starting :ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t3922} startingData=SplashScreenStartingData{f625f33 removeAfterTransaction= 0}
-12-01 17:32:33.093  1987  2563 I Transition:  syncId = -1, mSyncId = 697, recentAnim = false, wc = ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t3922},wc.requestVisible = false, wc.visible = false
-12-01 17:32:33.095  1987  2563 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 xflg=0x4 pkg=com.dev.bitchord cmp=com.dev.bitchord/com.music.bitchord.LauncherDefault bnds=[789,1563][1038,1830] (has extras)} with LAUNCH_SINGLE_TASK from uid 10137 (sr=13498837) (BAL_ALLOW_VISIBLE_WINDOW) result code=0
-12-01 17:32:33.095  1987  2563 I ActivityTaskManager: Add pending draw ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t3922}
-12-01 17:32:33.097  1987  2563 I Transition:  syncId = -1, mSyncId = 697, recentAnim = false, wc = ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t3922},wc.requestVisible = false, wc.visible = false
-12-01 17:32:33.097  2799  3022 I ShellTransitions: Transition requested (#697): android.os.BinderProxy@be5dd0e TransitionRequestInfo { type = OPEN, triggerTask = TaskInfo{userId=0 taskId=3922 effectiveUid=10443 displayId=0 isRunning=true baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 pkg=com.dev.bitchord cmp=com.dev.bitchord/com.music.bitchord.LauncherDefault } baseActivity=ComponentInfo{com.dev.bitchord/com.music.bitchord.MainActivity} topActivity=ComponentInfo{com.dev.bitchord/com.music.bitchord.MainActivity} origActivity=ComponentInfo{com.dev.bitchord/com.music.bitchord.LauncherDefault} realActivity=ComponentInfo{com.dev.bitchord/com.music.bitchord.MainActivity} numActivities=1 lastActiveTime=20059457 supportsMultiWindow=true resizeMode=1 isResizeable=true minWidth=-1 minHeight=-1 defaultMinSize=110 token=WCT{android.window.IWindowContainerToken$Stub$Proxy@10d932f} topActivityType=1 pictureInPictureParams=PictureInPictureParams( aspectRatio=null expandedAspectRatio=null sourceRectHint=null hasSetActions=false hasSetCloseAction=false isAutoPipEnabled=false isSeamlessResizeEnabled=false title=null subtitle=null isLaunchIntoPip=false) shouldDockBigOverlays=false launchIntoPipHostTaskId=-1 lastParentTaskIdBeforePip=-1 displayCutoutSafeInsets=Rect(0, 108 - 0, 0) topActivityInfo=ActivityInfo{afa2d3c com.music.bitchord.LauncherDefault} launchCookies=[android.os.BinderProxy@eb5bac5] positionInParent=Point(0, 0) parentTaskId=-1 isFocused=false isVisible=false isVisibleRequested=false isTopActivityNoDisplay=false isSleeping=false locusId=null displayAreaFeatureId=1 isTopActivityTransparent=false isActivityStackTransparent=false lastNonFullscreenBounds=Rect(281, 693 - 799, 1773) capturedLink=null capturedLinkTimestamp=0 requestedVisibleTypes=-9 topActivityRequestOpenInBrowserEducationTimestamp=0 appCompatTaskInfo=AppCompatTaskInfo { topActivityInSizeCompat=false eligibleForLetterboxEducation= false isLetterboxEducationEnabled= false isLetterboxDoubleTapEnabled= false eligibleForUserAspectRatioButton= false topActivityBoundsLetterboxed= false isFromLetterboxDoubleTap= false topActivityLetterboxVerticalPosition= -1 topActivityLetterboxHorizontalPosition= -1 topActivityLetterboxWidth=-1 topActivityLetterboxHeight=-1 topActivityAppBounds=Rect(0, 0 - 1080, 2400) isUserFullscreenOverrideEnabled=false isSystemFullscreenOverrideEnabled=false hasMinAspectRatioOverride=false topActivityLetterboxBounds=null cameraCompatTaskInfo=CameraCompatTaskInfo { freeformCameraCompatMode=inactive}} topActivityMainWindowFrame=null}, pipChange = null, remoteTransition = null, displayChange = null, flags = 0, debugId = 697 }
-12-01 17:32:33.110  1987  2563 I TransitionHelper: updateFlagsFromDynamicIslandToWindow pkgName = com.dev.bitchord flagsArr[0] = 0
-12-01 17:32:33.110  1987  2563 I TransitionHelper: updateFlagsSimplifyAnimByLauncher pkgName = com.dev.bitchord flagsArr[0] = 268435456 mSimplifyAnimLaunchBounds: Rect(831, 1592 - 996, 1757)
-12-01 17:32:33.113  1987  2563 I TranStartingSurfaceController: executeAppTransitionIfNeeded set ready true activityRecord:ActivityRecord{182399931 u0 com.dev.bitchord/com.music.bitchord.LauncherDefault t3922}
-12-01 17:32:33.113  5095  5239 I SmartPanelService: activityCheck pkgName: com.dev.bitchord, className: com.music.bitchord.MainActivity isResume=false isDrawn = false
-12-01 17:32:33.114  1987  2098 I ActivityTaskManager: agaresFW preload processName=com.dev.bitchord for ComponentInfo{com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:33.117  1987  2563 I AppLockLice: onActivityResume: packageName = com.dev.bitchord,mComeLockPkgList =[],mPreLockPkgList =[]
-12-01 17:32:33.135  1987  2053 I PowerHalWrapper: amsBoostProcessCreate package:com.dev.bitchord 
-12-01 17:32:33.158  2434  2434 I TopTaskTracker: onTaskMovedToFront: (moved taskInfo to front) taskId=3922, baseIntent=Intent { act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 pkg=com.dev.bitchord cmp=com.dev.bitchord/com.music.bitchord.LauncherDefault }
-12-01 17:32:33.172  1987  2066 I ActivityManager: Start proc 4374:com.dev.bitchord/u0a443 for activity {com.dev.bitchord/com.music.bitchord.LauncherDefault}
-12-01 17:32:33.172  1987  2066 I TranProcessListImpl:  inMuteProcessList : packageName = com.dev.bitchord, pid = 4374
-12-01 17:32:33.173  1987  2066 I START_DEBUG: send START_TIMEOUT message    ProcessRecord :ProcessRecord{830a5d9 4374:com.dev.bitchord/u0a443}
-12-01 17:32:33.177  4374  4374 I om.dev.bitchord: Late-enabling -Xcheck:jni
-12-01 17:32:33.181  1987  2060 W ActivityManager: Rescheduling restart of crashed service com.dev.bitchord/com.music.bitchord.playback.PlaybackService in 272099ms for mem-pressure-event
-12-01 17:32:33.203  1987  2399 I HS/TranUsfAppState: APP_SWITCH uid:10443 pkgName:com.dev.bitchord prevUid:10137 prevPkgName:com.transsion.launcher3
-12-01 17:32:33.203  2503  2557 I Usf_appStateManager: handleUpdateTaskOverLap uid: 10443    packageName:com.dev.bitchord remove
-12-01 17:32:33.207  2503  2646 I Usf_ThermalService/ThermalEngine: [tran_thermal_engine] event=updateForegroundPackage, op=skip, vtShell=false, temp=41.352C, level=41, scene=multiwindowScene, fgPkg=com.dev.bitchord, fgAct=com.music.bitchord.LauncherDefault, screenOn=true, backlight=9, multiWin=true, gameMode=0, gameFuncMode=0, curFps=0, touch=false, limits{cpu=0,cluster0=0,cluster1=0,cluster2=0,gpu=0,isoCpu=0,brightness=0,refreshRate=0,limitFps=0,charge=0,modem=0,camera=0,torch=0,flash=0,wifi=0,hotspot=0,bt=0,volume=0,hbm=0,bgProcess=0}
-12-01 17:32:33.211  4374  4374 I om.dev.bitchord: Using generational CollectorTypeCMC GC.
-12-01 17:32:33.243  1987  3643 I WindowManager: updateSystemBarAttributes appearance:0, win appearance:0, opaqueAppearance:0, win:Window{8e6a67f u0 Splash Screen com.dev.bitchord}, appearanceRegions=[AppearanceRegion{ bounds=[0,0][1080,2400]}]
-12-01 17:32:33.271  2775  2791 I TranDeviceObserver: Foreground app changed: com.dev.bitchord, uid=10443
-12-01 17:32:33.286  1987  5149 I START_DEBUG: send BINDTIMEOUT    ProcessRecord :ProcessRecord{830a5d9 4374:com.dev.bitchord/u0a443}
-12-01 17:32:33.286  1987  5149 I START_DEBUG: remove START_TIMEOUT finish    ProcessRecord :ProcessRecord{830a5d9 4374:com.dev.bitchord/u0a443}
-12-01 17:32:33.319  1987  5151 I WindowManager: System monitor finishDrawingWindow w: Window{8e6a67f u0 Splash Screen com.dev.bitchord}; mDrawState = DRAW_PENDING
-12-01 17:32:33.340  1987  2054 I WindowManager: real show surface Splash Screen com.dev.bitchord sc: Surface(name=Splash Screen com.dev.bitchord)/@0x8929ff8 win : Window{8e6a67f u0 Splash Screen com.dev.bitchord}
-12-01 17:32:33.350  5095  6128 I ScenesManager: newScene ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.dev.bitchord, topClass=com.music.bitchord.MainActivity, relPackage=com.dev.bitchord, relClass=com.music.bitchord.MainActivity, taskId=3922, userId=0, isTwinApp=false, isActivityChange=true, isResume=false, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1796117553350)
-12-01 17:32:33.350  5095  6128 I ScenesManager: put createTaskId com.dev.bitchord3922 status true
-12-01 17:32:33.351  5095  5777 I ScenesManager: ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.dev.bitchord, topClass=com.music.bitchord.MainActivity, relPackage=com.dev.bitchord, relClass=com.music.bitchord.MainActivity, taskId=3922, userId=0, isTwinApp=false, isActivityChange=true, isResume=false, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1796117553350)
-12-01 17:32:33.352  5095  5777 I GameSceneManager: currentPackage   it.isResume false top com.music.bitchord.MainActivity
-12-01 17:32:33.353  5095  5777 I GameSceneManager: handlerActivityStart isResume = false  pkgName = com.dev.bitchord
-12-01 17:32:33.363  5095  5777 I VideoSceneManager: handlerVideoStart isResume = false  currentPackage =   new pkgName = com.dev.bitchord
-12-01 17:32:33.363  5095  5777 I TurboSceneManager: handlerActivityStart: pkg = com.dev.bitchord
-12-01 17:32:33.363  5095  5777 I TurboSceneManager: handlerTurboStart  currentPackage = com.transsion.launcher3  pkgName = com.dev.bitchord  className = com.music.bitchord.MainActivity
-12-01 17:32:33.370  5095  5777 I TurboSceneManager: checkTurboMode : currentPackage：com.dev.bitchord--isTurboMode: false
-12-01 17:32:33.612  1987  5149 I WindowManager:  !wt.isVisibleRequested() = true, getTopRootTask() = Task{a435097 #3922 type=standard A=10443:com.dev.bitchord}
-12-01 17:32:33.615  1987  2053 I PowerHalWrapper: amsBoostNotify pid:2434,activity:com.android.launcher3.uioverrides.QuickstepLauncher, package:com.transsion.launcher3, mProcessCreatePackcom.dev.bitchord 
-12-01 17:32:33.744  5095  6128 I ScenesManager: newScene ScenesInfo(isInSplitScreenMode=false, screenMode=0, oldTopPackage=, oldTopClass=, oldRelPackage=, oldRelClass=, topPackage=com.dev.bitchord, topClass=com.music.bitchord.MainActivity, relPackage=com.dev.bitchord, relClass=com.music.bitchord.MainActivity, taskId=3922, userId=0, isTwinApp=false, isActivityChange=true, isResume=false, killPackages=[], isPersonalizedFlipScreen=false, timeStamp=1796117553744)
-12-01 17:32:33.744  5095  6128 I ScenesManager: put createTaskId com.dev.bitchord3922 status false
-12-01 17:32:34.115  2503  2559 I Usf_ThermalService/ThermalEngine: [tran_thermal_engine] event=updateBoardTemperature, op=skip, vtShell=false, temp=41.588C, level=41, scene=multiwindowScene, fgPkg=com.dev.bitchord, fgAct=com.music.bitchord.LauncherDefault, screenOn=true, backlight=9, multiWin=true, gameMode=0, gameFuncMode=0, curFps=0, touch=false, limits{cpu=0,cluster0=0,cluster1=0,cluster2=0,gpu=0,isoCpu=0,brightness=0,refreshRate=0,limitFps=0,charge=0,modem=0,camera=0,torch=0,flash=0,wifi=0,hotspot=0,bt=0,volume=0,hbm=0,bgProcess=0}
-12-01 17:32:34.128  1987  3676 I TranWifiSmartAssistantController: top app: com.dev.bitchord in white list: false ,Landscape screen: false
-12-01 17:32:35.422  4374  4374 I om.dev.bitchord: AssetManager2(0xb400007515016718) locale list changing from [] to [en-US]
-```
+## Validation
+- No local build. CI green on `spotify-only`.
+- Install latest dev debug APK on device.
+- Tap Spotify track: should play audio through native librespot path; no ExoPlayer resolver errors; no audio key refusal.
+- Capture logcat filtered by `SpotifyPlayer|NativePlayerEngine|NativeBridge|squarecore|librespot|StableSessionPlayer|PlaybackService`.
