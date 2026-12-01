@@ -54,6 +54,8 @@ internal object SoloistAudio {
         reader = null
         runCatching { track?.pause(); track?.flush(); track?.release() }
         track = null
+        trackRate = 0
+        trackChannels = 0
         playing = false
     }
 
