@@ -73,12 +73,12 @@ fun SpotifyLibraryScreen(
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var showSoloistSetup by remember { mutableStateOf(false) }
-    var soloistKey by remember { mutableStateOf(SoloistRuntime.key(LocalContext.current)) }
+    var soloistKey by remember(context) { mutableStateOf(SoloistRuntime.key(context)) }
     var installingSoloist by remember { mutableStateOf(false) }
     var soloistSetupError by remember { mutableStateOf<String?>(null) }
     val soloistState by SoloistEngine.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
 
