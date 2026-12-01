@@ -31,6 +31,8 @@ internal class SpotifyPlayer(
     private val commands: Player.Commands = Player.Commands.Builder()
         .addAll(
             Player.COMMAND_PLAY_PAUSE,
+            Player.COMMAND_SET_MEDIA_ITEM,
+            Player.COMMAND_CHANGE_MEDIA_ITEMS,
             Player.COMMAND_PREPARE,
             Player.COMMAND_STOP,
             Player.COMMAND_SEEK_TO_DEFAULT_POSITION,
