@@ -124,7 +124,7 @@ val downloadSoloistRuntime by tasks.registering {
             val source = java.net.URL(
                 "https://raw.githubusercontent.com/Lelonio/Square/$soloistRuntimeRevision/app/src/soloist/jniLibs/arm64-v8a/$library",
             )
-            source.openStream().use { input -> target.outputStream().use(input::copyTo) }
+            source.openStream().use { input -> target.outputStream().use { outputStream -> input.copyTo(outputStream) } }
             check(target.length() > 0L) { "Downloaded empty Soloist runtime library: $library" }
         }
     }
