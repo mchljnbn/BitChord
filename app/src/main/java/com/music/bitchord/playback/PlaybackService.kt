@@ -2108,7 +2108,13 @@ class PlaybackService : MediaLibraryService() {
         spotifyPlayer = spotify
         // The facade stays the one Player the session knows for the service's
         // lifetime; only the player behind it changes when a Spotify row plays.
-        val facade = StableSessionPlayer(initialSessionPlayer, spotify = spotify)
+        val facade = StableSessionPlayer(
+            initialSessionPlayer,
+            spotify = spotify,
+            clearLocalQueue = { local ->
+                (local as? SessionPlayer)?.clearForBackendHandoff() ?: local.clearMediaItems()
+            },
+        )
         sessionFacade = facade
         mediaSession = MediaLibrarySession.Builder(
             this,
@@ -2171,7 +2177,13 @@ class PlaybackService : MediaLibraryService() {
         } else {
             // Keep the same Spotify delegate across a crossfade handoff; the
             // facade is the session's one Player for this service's lifetime.
-            val replacement = StableSessionPlayer(next, spotify = spotifyPlayer)
+            val replacement = StableSessionPlayer(
+                next,
+                spotify = spotifyPlayer,
+                clearLocalQueue = { local ->
+                    (local as? SessionPlayer)?.clearForBackendHandoff() ?: local.clearMediaItems()
+                },
+            )
             sessionFacade = replacement
             mediaSession?.player = replacement
         }
@@ -9101,6 +9113,16 @@ class PlaybackService : MediaLibraryService() {
 
         init {
             cast.sink = this
+        }
+
+        /**
+         * Drops this deck's physical queue as a backend handoff, not a user
+         * queue edit. Calling the public wrapper would report an onUserIntent
+         * and could sync an empty Exo queue to an active Listen Together party.
+         */
+        fun clearForBackendHandoff() {
+            val count = super.getMediaItemCount()
+            if (count > 0) super.removeMediaItems(0, count)
         }
 
         private companion object {
