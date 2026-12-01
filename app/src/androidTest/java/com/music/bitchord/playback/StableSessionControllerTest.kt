@@ -244,11 +244,14 @@ class StableSessionControllerTest {
         override fun getState(): State = State.Builder()
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().build())
             .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setPlaybackState(Player.STATE_READY)
+            .setPlaybackState(if (items.isEmpty()) Player.STATE_IDLE else Player.STATE_READY)
             .setRepeatMode(repeatModeValue)
             .setShuffleModeEnabled(shuffleOn)
             .setPlaylist(items.map { MediaItemData.Builder(it.mediaId).setMediaItem(it).setMediaMetadata(it.mediaMetadata).build() })
-            .setCurrentMediaItemIndex(currentIndex.coerceIn(0, items.lastIndex.coerceAtLeast(0)))
+            .setCurrentMediaItemIndex(
+                if (items.isEmpty()) androidx.media3.common.C.INDEX_UNSET
+                else currentIndex.coerceIn(0, items.lastIndex),
+            )
             .setContentPositionMs(0L)
             .build()
 
