@@ -239,9 +239,13 @@ internal object SoloistEngine {
             val device = deviceId ?: return@withContext false
             val token = SpotifySession.accessToken() ?: return@withContext false
             if (uris.isEmpty() || index !in uris.indices) return@withContext false
+            // The Web API accepts at most 100 URIs in one play request.
+            // Start with the selected track and append the rest through Soloist's queue.
+            val remaining = uris.drop(index)
+            val firstPage = remaining.take(100)
             val body = JSONObject()
-                .put("uris", JSONArray().apply { uris.forEach { put(it) } })
-                .put("offset", JSONObject().put("position", index))
+                .put("uris", JSONArray().apply { firstPage.forEach { put(it) } })
+                .put("offset", JSONObject().put("position", 0))
                 .put("position_ms", positionMs.coerceAtLeast(0L))
             val request = Request.Builder()
                 .url("https://api.spotify.com/v1/me/player/play?device_id=${Uri.encode(device)}")
@@ -262,6 +266,7 @@ internal object SoloistEngine {
                         }
                     }
                     if (accepted) {
+                        remaining.drop(firstPage.size).forEach { command("add_to_queue", "uri" to it) }
                         if (paused) pause()
                         return@withContext true
                     }
