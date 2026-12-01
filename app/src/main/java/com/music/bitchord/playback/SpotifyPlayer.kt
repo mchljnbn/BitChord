@@ -242,7 +242,11 @@ internal class SpotifyPlayer(
             loadGeneration++
             queueLoaded = false
         }
-        playbackState = if (items.isEmpty()) Player.STATE_IDLE else Player.STATE_BUFFERING
+        playbackState = when {
+            items.isEmpty() -> Player.STATE_IDLE
+            sameSelection && queueLoaded && !playWhenReady -> Player.STATE_READY
+            else -> Player.STATE_BUFFERING
+        }
         if (items.isEmpty()) {
             loadGeneration++
             queueLoaded = false
