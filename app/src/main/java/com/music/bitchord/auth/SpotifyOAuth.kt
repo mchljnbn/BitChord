@@ -22,7 +22,7 @@ import java.security.SecureRandom
 
 object SpotifyOAuth {
 
-    /** librespot keymaster client id - same as Square. */
+    /** Public Spotify OAuth client identifier used by BitChord's PKCE sign-in. */
     const val CLIENT_ID = "65b708073fc0480ea92a077233ca87bd"
     private const val REDIRECT_PORT = 5588
     const val REDIRECT_URI = "http://127.0.0.1:$REDIRECT_PORT/login"
