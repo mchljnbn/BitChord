@@ -110,8 +110,7 @@ set_property(TARGET bitchord_exclusive APPEND PROPERTY LINK_DEPENDS
 # and intermittently fails on hosted runners with HTTP 618 before CMake can
 # populate FetchContent. The tag remains pinned to the same upstream version.
 FetchContent_Declare(libusb
-    URL https://github.com/libusb/libusb/archive/refs/tags/v1.0.27.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    URL https://github.com/libusb/libusb/archive/refs/tags/v1.0.27.tar.gz)
 FetchContent_MakeAvailable(libusb)
 add_library(bitchord_libusb STATIC
     ${libusb_SOURCE_DIR}/libusb/core.c
