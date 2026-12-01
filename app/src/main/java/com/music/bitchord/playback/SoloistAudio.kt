@@ -19,6 +19,8 @@ internal object SoloistAudio {
     @Volatile private var track: AudioTrack? = null
     @Volatile private var sampleRate = 44100
     @Volatile private var channels = 2
+    @Volatile private var trackRate = 0
+    @Volatile private var trackChannels = 0
     @Volatile private var playing = false
 
     fun open(fifo: File) {
@@ -28,6 +30,8 @@ internal object SoloistAudio {
         }
         runCatching { track?.pause(); track?.flush(); track?.release() }
         track = null
+        trackRate = 0
+        trackChannels = 0
         playing = false
         fifo.parentFile?.mkdirs()
         if (fifo.exists()) fifo.delete()
@@ -55,7 +59,10 @@ internal object SoloistAudio {
 
     private fun ensureTrack() {
         val existing = track
-        if (existing != null && existing.state == AudioTrack.STATE_INITIALIZED) return
+        if (existing != null && existing.state == AudioTrack.STATE_INITIALIZED &&
+            trackRate == sampleRate && trackChannels == channels
+        ) return
+        runCatching { existing?.pause(); existing?.flush(); existing?.release() }
         val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val minimum = AudioTrack.getMinBufferSize(sampleRate, mask, AudioFormat.ENCODING_PCM_16BIT)
         val created = AudioTrack.Builder()
@@ -76,6 +83,8 @@ internal object SoloistAudio {
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = created
+        trackRate = sampleRate
+        trackChannels = channels
         if (playing) runCatching { created.play() }
     }
 
