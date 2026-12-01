@@ -53,6 +53,7 @@ internal object SoloistEngine {
 
     fun init(context: Context) {
         app = context.applicationContext
+        NativeControl.init(context)
     }
 
     suspend fun ensureStarted(): Boolean {
@@ -260,6 +261,15 @@ internal object SoloistEngine {
                 return@withContext false
             }
             if (uris.isEmpty() || index !in uris.indices) return@withContext false
+            // The Connect command goes out over the native core's own session, which only
+            // exists once NativeBridge.start has run. Control-only and hidden: Soloist stays
+            // the audio player; see NativeControl.
+            if (!NativeControl.ensureStarted()) {
+                _state.value = _state.value.copy(
+                    error = "Spotify control session could not start: ${NativeControl.lastError ?: "unknown error"}",
+                )
+                return@withContext false
+            }
             // Send through the Connect/remote command path (like Square) instead of Web API
             // /me/player/play to avoid 429 rate limits and match Spotify Connect behavior.
             val at = index.coerceIn(uris.indices)
@@ -301,6 +311,11 @@ internal object SoloistEngine {
                 val message = sent.exceptionOrNull()?.message.orEmpty()
                 Log.w(TAG, "play did not reach Soloist (try ${attempt + 1}): $message")
                 if (attempt == 7) _state.value = _state.value.copy(error = "Spotify playback failed: $message")
+                // The core was torn down underneath us: start it again rather than retry blind.
+                if (message.contains("engine not started")) {
+                    NativeControl.reset()
+                    NativeControl.ensureStarted()
+                }
                 delay(minOf(750L * (attempt + 1), 3_000L))
             }
             false
