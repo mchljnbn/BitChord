@@ -237,12 +237,14 @@ object SpotifyWebApi {
     }
 
     suspend fun allCategories(): List<SpotifyCategory> =
-        collectPages(50) { limit, offset -> categories(limit, offset) }.items
+        collectPages(50, { offset, limit -> categories(limit, offset) }, {})
 
-    suspend fun categoryPlaylists(categoryId: String, limit: Int = 50): Paged<SpotifyPlaylist> =
-        decode<CategoryPlaylistsWire>(
+    suspend fun categoryPlaylists(categoryId: String, limit: Int = 50): Paged<SpotifyPlaylistFull> {
+        val page = decode<CategoryPlaylistsWire>(
             call("GET", url("v1", "browse", "categories", categoryId, "playlists", query = mapOf("limit" to limit))),
-        ).playlists?.map { it.toFull() } ?: Paged()
+        ).playlists ?: return Paged()
+        return Paged(page.items.map { it.toFull() }, page.total, page.offset, page.limit, page.next)
+    }
 
     suspend fun topArtists(limit: Int = 20): Paged<SpotifyArtist> =
         decode<Paged<SpotifyArtist>>(
