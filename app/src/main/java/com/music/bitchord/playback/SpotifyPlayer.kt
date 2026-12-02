@@ -103,8 +103,8 @@ internal class SpotifyPlayer(
                             return@collect
                         }
                         queueLoaded = false
-                        playbackState = Player.STATE_IDLE
-                        playWhenReady = false
+                        playbackState = Player.STATE_ENDED
+                        playWhenReady = wasPlaying
                         playerError = null
                     } else {
                         playbackState = when (state.status) {
@@ -135,8 +135,8 @@ internal class SpotifyPlayer(
                         return@collect
                     }
                     queueLoaded = false
-                    playbackState = Player.STATE_IDLE
-                    playWhenReady = false
+                    playbackState = Player.STATE_ENDED
+                    playWhenReady = wasPlaying
                 } else if (state.error != null && !queueLoaded) {
                     playerError = PlaybackException(
                         state.error,

@@ -16,6 +16,7 @@ import com.music.bitchord.data.spotify.SpotifyWebApi
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -112,7 +113,7 @@ suspend fun youtubeSeedFor(song: Song): String? {
 /**
  * Spotify's `/v1/recommendations` is deprecated (HTTP 403 for apps created after
  * 27 Nov 2024) and there is no replacement. This builds the closest equivalent
- * using the endpoints that still work: find the seed track's artist, look up
+ * using the endpoints that still work: take the seed track's artist, look up
  * related artists, then take their top tracks. That gives sonically similar
  * music from artists Spotify itself considers related — the same signal that
  * powers Song Radio and Autoplay inside Spotify's own apps.
@@ -121,30 +122,50 @@ suspend fun spotifySeedFor(song: Song): Result<List<Song>> = runCatching {
     val trackId = song.videoId.removePrefix(SPOTIFY_TRACK_PREFIX).takeIf { it.isNotBlank() }
         ?: return@runCatching emptyList()
 
-    // Find the seed track to learn its lead artist — no track(id) endpoint, so
-    // search by title + artist instead.
-    val seedTrack = SpotifyWebApi.search("${song.title} ${song.artist}", types = "track", limit = 1)
-        .tracks?.items
-        ?.firstOrNull { it.id == trackId }
-    val leadArtistId = seedTrack?.artists?.firstOrNull()?.id
-        ?: return@runCatching emptyList()
+    // Prefer the artist ID already on the song (SpotifyUiAdapter sets it) to
+    // avoid a fragile title search. Fall back to searching for the track.
+    val leadArtistId = song.artistId
+        ?.takeIf { it.startsWith(SPOTIFY_ARTIST_PREFIX) }
+        ?.removePrefix(SPOTIFY_ARTIST_PREFIX)
+        ?.takeIf { it.isNotBlank() }
+        ?: run {
+            val query = "${song.title} ${song.artist}".trim()
+            Log.i("Autoplay", "spotifySeedFor: no artistId on song, searching '$query'")
+            val items = SpotifyWebApi.search(query, types = "track", limit = 5).tracks?.items.orEmpty()
+            val exact = items.firstOrNull { it.id == trackId }
+            val seedTrack = exact ?: items.firstOrNull()
+            seedTrack?.artists?.firstOrNull()?.id
+        }
+        ?: run {
+            Log.w("Autoplay", "spotifySeedFor: no lead artist for ${song.videoId} '${song.title}'")
+            return@runCatching emptyList()
+        }
+
+    Log.i("Autoplay", "spotifySeedFor: seed=${song.videoId} leadArtist=$leadArtistId")
 
     // Related artists, then their top tracks — up to MAX_QUEUED_AUTOPLAY unique
-    // tracks. Spotify caps development searches at 10 results, so keep the fan
-    // out small: 5 related artists × 2 top tracks each.
+    // tracks. Keep the fan out small: 5 related artists × 2 top tracks each.
     coroutineScope {
         val related = SpotifyWebApi.relatedArtists(leadArtistId)
             .filter { it.id.isNotBlank() }
             .take(5)
+        Log.i("Autoplay", "spotifySeedFor: related=${related.size} for $leadArtistId")
+        if (related.isEmpty()) return@coroutineScope emptyList()
         val pages = related.map { artist ->
-            async { SpotifyWebApi.artistTopTracks(artist.id).take(2) }
+            async {
+                runCatching { SpotifyWebApi.artistTopTracks(artist.id).take(2) }
+                    .onFailure { Log.w("Autoplay", "spotifySeedFor: topTracks failed for ${artist.id}", it) }
+                    .getOrDefault(emptyList())
+            }
         }.awaitAll().flatten()
         pages
             .distinctBy { it.id }
+            .filter { it.id != trackId }
             .take(MAX_QUEUED_AUTOPLAY)
             .mapNotNull { track ->
                 if (track.id.isBlank()) null else SpotifyUiAdapter.songOf(track)
             }
+            .also { Log.i("Autoplay", "spotifySeedFor: produced ${it.size} tracks for ${song.videoId}") }
     }
 }
 

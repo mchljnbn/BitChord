@@ -4107,7 +4107,21 @@ class PlaybackService : MediaLibraryService() {
                         val fresh = resolved
                             .filterNot { song -> queuedNow.any { QueueBuilder.isSameRecording(it, song) } }
                             .take(room.coerceAtLeast(0))
-                        if (fresh.isNotEmpty()) latestPlayer.addMediaItems(fresh.map { it.toMediaItem() })
+                        if (fresh.isNotEmpty()) {
+                            val wasEnded = latestPlayer.playbackState == Player.STATE_ENDED
+                            latestPlayer.addMediaItems(fresh.map { it.toMediaItem() })
+                            // If the queue ran dry before AutoPlay topped it up, the
+                            // player is sitting at ENDED with nowhere to go. Kick it
+                            // over to the first newly added track.
+                            if (wasEnded) {
+                                val next = latestPlayer.currentMediaItemIndex + 1
+                                if (next < latestPlayer.mediaItemCount) {
+                                    latestPlayer.seekTo(next, C.TIME_UNSET)
+                                    latestPlayer.playWhenReady = true
+                                    latestPlayer.prepare()
+                                }
+                            }
+                        }
                     }
                     if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += resolved
                     return@launch
