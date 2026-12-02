@@ -133,6 +133,7 @@ import com.music.bitchord.auth.DiscordLoginScreen
 import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.SpotifySession
 import com.music.bitchord.auth.clearSpotifyWebSession
+import com.music.bitchord.data.spotify.SpotifyTopPicks
 import com.music.bitchord.data.spotify.SpotifyUiAdapter
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.AppUpdateChecker
@@ -322,7 +323,6 @@ import com.music.bitchord.ui.components.FieldConfig
 import com.music.bitchord.ui.icons.BitChordIcons
 import androidx.media3.common.Player
 import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
@@ -1841,7 +1841,11 @@ private fun BitChordApp(
         } else if (controller != null && !refusedByHost()) {
             val request = ++playRequestGeneration
             scope.launch {
-                val songs = TopPicks.queue(pick).getOrNull().orEmpty()
+                val songs = if (pick.spotify) {
+                    SpotifyTopPicks.queue(pick).getOrNull().orEmpty()
+                } else {
+                    emptyList()
+                }
                 if (request != playRequestGeneration) return@launch
                 val activeController = controller ?: return@launch
                 if (songs.isEmpty()) {
@@ -1872,7 +1876,7 @@ private fun BitChordApp(
     val playMood: (TopPickMood, String) -> Unit = { mood, title ->
         val hints = topPicks?.firstOrNull { it.kind == TopPickKind.MOOD }?.hints
         openTopPick(
-            if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
+            if (hints != null) SpotifyTopPicks.moodStation(mood, hints) else SpotifyTopPicks.moodStation(mood),
             title,
         )
     }

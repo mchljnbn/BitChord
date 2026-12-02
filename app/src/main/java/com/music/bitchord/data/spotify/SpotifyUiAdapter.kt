@@ -11,6 +11,7 @@ import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeFeed
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.MoodGenre
@@ -70,7 +71,9 @@ object SpotifyUiAdapter {
         SpotifyWebApi.recentlyPlayed(20).items
             .mapNotNull { history -> history.track.takeIf { it.id.isNotBlank() }?.asShelfItem() }
             .takeIf { it.isNotEmpty() }
-            ?.let { HomeShelf("Recently played", it, subtitle = "Spotify", layout = ShelfLayout.LIST) }
+            // The same title the YouTube feed used, so Home's Recents setting
+            // still hides this shelf and its list layout is picked up there.
+            ?.let { HomeShelf(YtMusicRepository.RECENT_TITLE, it, subtitle = "Spotify", layout = ShelfLayout.LIST) }
     }
 
     suspend fun library(context: Context): Result<LibraryPage> = runCatching {
@@ -113,6 +116,29 @@ object SpotifyUiAdapter {
                 browseOverride = SPOTIFY_PAGE_PREFIX + playlist.id,
             )
         }
+    }
+
+    /**
+     * Radio's "Mixed for you" page, rebuilt from the account's own Spotify
+     * playlists. Spotify has no Web API for its personalised Daily Mixes, so
+     * the page shows the collections the account can actually open: Liked
+     * Songs as the one everyone gets, then every playlist they follow or own.
+     */
+    suspend fun mixes(): Result<List<KeyedMix>> = runCatching {
+        val liked = KeyedMix(
+            item = ShelfItem(
+                title = "Liked Songs",
+                subtitle = "Spotify",
+                thumbnailUrl = "https://misc.scdn.co/liked-songs/liked-songs-640.png",
+                videoId = null,
+                browseId = SPOTIFY_PAGE_PREFIX + "liked",
+            ),
+            englishTitle = "Liked Music",
+        )
+        val playlists = SpotifyWebApi.allPlaylists()
+            .filter { it.id.isNotBlank() }
+            .map { playlist -> KeyedMix(playlist.asShelfItem(), playlist.name) }
+        (listOf(liked) + playlists).distinctBy { it.item.browseId ?: it.item.title }
     }
 
     suspend fun search(query: String, filter: SearchFilter): Result<YtMusicRepository.SearchPage> = runCatching {
@@ -281,6 +307,12 @@ object SpotifyUiAdapter {
     }
 
     private fun SpotifyTrackFull.spotifySongId(): String = SPOTIFY_TRACK_PREFIX + id
+
+    /**
+     * A Spotify track in BitChord's song model, for callers that build queues
+     * outside this adapter (Top Picks, radio stations).
+     */
+    fun songOf(track: SpotifyTrackFull): Song = track.asSongStub()
 
     private fun SpotifyTrackFull.asSongStub(): Song = Song(
         videoId = spotifySongId(),

@@ -16,7 +16,6 @@ import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
-import com.music.bitchord.data.AppleArtistPhotos
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.stats.ListeningStats
@@ -37,6 +36,7 @@ import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_CATEGORY_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyLibrary
+import com.music.bitchord.data.spotify.SpotifyTopPicks
 import com.music.bitchord.data.spotify.SpotifyUiAdapter
 import com.music.bitchord.data.spotify.SpotifyWebApi
 import com.music.bitchord.data.spotify.SpotifyTrack
@@ -1973,7 +1973,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchMixes(identity: String?) {
-        val state: UiState<List<KeyedMix>> = YtMusicRepository.mixedForYouKeyed().fold(
+        val state: UiState<List<KeyedMix>> = SpotifyUiAdapter.mixes().fold(
             onSuccess = { UiState.Success(it) },
             onFailure = { UiState.Error(it.friendly()) },
         )
@@ -2095,7 +2095,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val stored = withContext(Dispatchers.IO) {
                 runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()?.let(TopPicks::decode)
             }?.takeIf { it.listener == identity && it.picks.isNotEmpty() }
-            stored?.let { AppleArtistPhotos.seed(it.photos) }
             if (stored != null) {
                 _topPicks.value = stored.picks
                 topPicksSlotShown = stored.day
@@ -2118,7 +2117,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             topPicksSlotShown = slot
             withContext(Dispatchers.IO) {
                 runCatching {
-                    file.writeText(TopPicks.encode(TopPicks.Stored(identity, slot, picks, AppleArtistPhotos.snapshot())))
+                    file.writeText(TopPicks.encode(TopPicks.Stored(identity, slot, picks)))
                 }
             }
         }
@@ -2143,12 +2142,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "${now.toLocalDate()}T%02d".format(now.hour)
 
     private suspend fun buildTopPicks(): List<TopPick>? {
-        // Home's first page may already hold the account's mixes; give it a
-        // moment to land so the builder reads them off it instead of asking.
-        val shelves = withTimeoutOrNull(8_000L) { _home.first { it !is UiState.Loading } }
-            .let { (it as? UiState.Success)?.data.orEmpty() }
         return try {
-            TopPicks.build(shelves, localTaste())
+            SpotifyTopPicks.build(localTaste())
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2866,7 +2861,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         /** Today's Top Picks row, kept so the next launch paints it before any request. */
-        private const val TOP_PICKS_FILE = "top_picks_v4.json"
+        private const val TOP_PICKS_FILE = "top_picks_v5.json"
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */
         private const val SPOTIFY_MATCH_PARALLELISM = 6

@@ -140,6 +140,14 @@ data class TopPick(
     val images: List<String> = emptyList(),
     /** The page a tap opens, for a card that is a release rather than a station. */
     val browseId: String? = null,
+    /**
+     * True when this card was built from the official Spotify Web API. Its
+     * [browseId] and [artistBrowseId] use this app's Spotify prefixes, and its
+     * queue is fetched by `SpotifyTopPicks`, never by the YouTube path.
+     */
+    val spotify: Boolean = false,
+    /** Spotify album ids behind a New Release Mix, fetched when the card is tapped. */
+    val albumIds: List<String> = emptyList(),
     /** The queue a tap starts, for a station. */
     val watch: WatchTarget? = null,
     val mood: TopPickMood? = null,

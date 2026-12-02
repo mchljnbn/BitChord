@@ -278,7 +278,11 @@ internal data class SearchWire(
     val tracks: Paged<SpotifyTrackFull>? = null,
     val albums: Paged<SpotifyAlbum>? = null,
     val artists: Paged<SpotifyArtist>? = null,
-    val playlists: Paged<PlaylistWire>? = null,
+    // Spotify leaves a null entry where a playlist is no longer visible to the
+    // account (removed, made private, or blocked after the search index was
+    // written). Decoding those rows as non-null failed the whole search, even
+    // though every track, album and artist beside them was usable.
+    val playlists: Paged<PlaylistWire?>? = null,
 )
 
 // Request bodies. Nulls are omitted by the shared Json configuration so that

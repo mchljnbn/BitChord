@@ -225,7 +225,7 @@ object SpotifyWebApi {
             artists = wire.artists,
             playlists = wire.playlists?.let { page ->
                 Paged(
-                    items = page.items.map { it.toFull() },
+                    items = page.items.mapNotNull { it?.toFull() },
                     total = page.total,
                     offset = page.offset,
                     limit = page.limit,
@@ -632,8 +632,12 @@ object SpotifyWebApi {
     private inline fun <reified T> decode(text: String): T = try {
         json.decodeFromString<T>(text)
     } catch (error: SerializationException) {
+        // The JSON path in the message is what identifies a schema change; the
+        // body itself is never logged, so no account data leaves the device.
+        android.util.Log.w("SpotifyWebApi", "decode failed for ${T::class.java.simpleName}: ${error.message}")
         throw IllegalStateException("Spotify response could not be decoded", error)
     } catch (error: IllegalArgumentException) {
+        android.util.Log.w("SpotifyWebApi", "decode failed for ${T::class.java.simpleName}: ${error.message}")
         throw IllegalStateException("Spotify response could not be decoded", error)
     }
 
