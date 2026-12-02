@@ -24,13 +24,14 @@ import java.util.Base64
  * with a token obtained from [SpotifySession.accessToken]. A 401 triggers one
  * [SpotifySession.refresh] and one retry; a short `Retry-After` (at most three
  * seconds) is honoured once; a 5xx is retried once. Nothing here waits
- * unboundedly, and no token or response body is ever logged.
+ * unboundedly, and no token is ever logged.
  *
  * Errors are thrown as [IllegalStateException] (or [IllegalArgumentException]
- * for invalid arguments) with a short status-only message so callers can use
- * `runCatching { ... }`. This API returns metadata and controls Web API
- * playback; [SpotifyTrackFull.previewUrl] is not an audio stream and is never
- * used for playback.
+ * for invalid arguments) with a short message so callers can use
+ * `runCatching { ... }`: the status, and for a 4xx the reason Spotify itself
+ * gives ("Invalid limit"), which is what makes a 400 diagnosable. This API
+ * returns metadata and controls Web API playback; [SpotifyTrackFull.previewUrl]
+ * is not an audio stream and is never used for playback.
  */
 object SpotifyWebApi {
 
@@ -38,6 +39,14 @@ object SpotifyWebApi {
     private const val MAX_PAGES = 200
     private const val IDS_PER_REQUEST = 50
     private const val SERVER_RETRY_DELAY_MS = 250L
+
+    /**
+     * The most results one search request may ask for. Since February 2026 a
+     * development-mode app is held to 10 (it was 50, and the default 5); anything
+     * larger is refused with a 400 "Invalid limit". More results than this need
+     * a second request at a higher `offset`.
+     */
+    private const val SEARCH_MAX_LIMIT = 10
 
     private val JSON_MEDIA_TYPE = "application/json".toMediaType()
     private val IMAGE_MEDIA_TYPE = "image/jpeg".toMediaType()
@@ -185,10 +194,14 @@ object SpotifyWebApi {
     suspend fun relatedArtists(id: String): List<SpotifyArtist> =
         decode<RelatedArtistsWire>(call("GET", url("v1", "artists", id, "related-artists"))).artists
 
+    /**
+     * [limit] is held to [SEARCH_MAX_LIMIT]: a larger one is a 400 for every
+     * development-mode app. The default is that maximum.
+     */
     suspend fun search(
         query: String,
         types: String = "track,album,artist,playlist",
-        limit: Int = 40,
+        limit: Int = SEARCH_MAX_LIMIT,
         market: String? = null,
     ): SpotifySearchResult {
         val wire = decode<SearchWire>(
@@ -199,7 +212,7 @@ object SpotifyWebApi {
                     query = mapOf(
                         "q" to query,
                         "type" to types,
-                        "limit" to limit,
+                        "limit" to limit.coerceIn(1, SEARCH_MAX_LIMIT),
                         "offset" to 0,
                         "market" to market,
                     ),
@@ -624,6 +637,21 @@ object SpotifyWebApi {
         throw IllegalStateException("Spotify response could not be decoded", error)
     }
 
+    /**
+     * The reason Spotify gives for a refusal (`{"error":{"message":"Invalid limit"}}`),
+     * as `": Invalid limit"`, or nothing when the body says none. It is Spotify's
+     * own text about the request, never the token, and without it a 400 says only
+     * that something was wrong.
+     */
+    private fun errorDetail(body: String): String =
+        runCatching { org.json.JSONObject(body).optJSONObject("error")?.optString("message") }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.take(160)
+            ?.let { ": $it" }
+            .orEmpty()
+
     private suspend fun call(
         method: String,
         url: String,
@@ -687,14 +715,17 @@ object SpotifyWebApi {
                 response.code in 500..599 ->
                     throw IllegalStateException("Spotify service error (${response.code})")
 
-                else -> throw IllegalStateException("Spotify request failed (${response.code})")
+                else -> throw IllegalStateException(
+                    "Spotify request failed (${response.code})${errorDetail(response.text)}",
+                )
             }
         }
     }
 
     private suspend fun execute(request: Request): RawResponse = withContext(Dispatchers.IO) {
         Http.transportClient.newCall(request).execute().use { response ->
-            // The body is consumed so the connection can be reused; it is never logged.
+            // The body is consumed so the connection can be reused; only Spotify's
+            // short error message is ever surfaced from it, see [errorDetail].
             RawResponse(
                 code = response.code,
                 text = response.body?.string().orEmpty(),
