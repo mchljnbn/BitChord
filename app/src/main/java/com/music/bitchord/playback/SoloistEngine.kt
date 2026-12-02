@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -34,6 +35,13 @@ internal object SoloistEngine {
         val status: String = "idle",
         val uri: String? = null,
         val positionMs: Long = 0L,
+        /**
+         * When [positionMs] was true, on this phone's clock. Soloist states a
+         * position at a moment; anything that moves it forward (the player's
+         * progress bar, the lyrics) has to count from that moment and not from
+         * whenever the next, unrelated event happened to arrive.
+         */
+        val positionAtMs: Long = 0L,
         val durationMs: Long = 0L,
         val error: String? = null,
     )
@@ -45,6 +53,14 @@ internal object SoloistEngine {
         private set
     @Volatile private var launchInProgress = false
     @Volatile private var launchThread: Thread? = null
+
+    /**
+     * Every song length Soloist has told us, by uri: from the song playing and
+     * from its queue. A song that comes up without a length of its own (a
+     * gapless change often does) is looked up here rather than inheriting the
+     * last song's.
+     */
+    private val knownDurations = ConcurrentHashMap<String, Long>()
 
     private val ansiColour = Regex("\u001B\\[[;\\d]*m")
     private val deviceLine = Regex("""device_id=([0-9a-f-]{8,})""")
@@ -164,10 +180,17 @@ internal object SoloistEngine {
                     val posMs = toMs(m.groupValues[2], m.groupValues[3], m.groupValues[4].ifBlank { null })
                     val durMs = toMs(m.groupValues[5], m.groupValues[6], m.groupValues[7].ifBlank { null })
                     val uri = "spotify:track:${m.groupValues[1]}"
-                    _state.value = _state.value.copy(
+                    if (durMs > 0L) knownDurations[uri] = durMs
+                    val cur = _state.value
+                    // The log's time is whole seconds. It places a song that the control
+                    // socket has not placed yet; once the socket has, a rounded-down log
+                    // time would only pull the progress bar back by up to a second.
+                    val placeFromLog = cur.uri != uri || cur.positionMs <= 0L
+                    _state.value = cur.copy(
                         uri = uri,
-                        positionMs = posMs,
-                        durationMs = if (durMs > 0) durMs else _state.value.durationMs,
+                        positionMs = if (placeFromLog) posMs else cur.positionMs,
+                        positionAtMs = if (placeFromLog) System.currentTimeMillis() else cur.positionAtMs,
+                        durationMs = if (durMs > 0L) durMs else if (cur.uri == uri) cur.durationMs else 0L,
                         status = "playing",
                         loggedIn = true,
                     )
@@ -247,6 +270,39 @@ internal object SoloistEngine {
         }
     }
 
+    /**
+     * A song's length out of Soloist's entity envelope: the playback decoration's
+     * `duration_ms`, else one on the item itself, else 0. `optLong` answers 0 for
+     * a missing key rather than null, so the two are tried in turn explicitly.
+     */
+    private fun durationOf(item: JSONObject?): Long {
+        item ?: return 0L
+        val decorated = item.optJSONObject("decorations")?.optJSONObject("playback")?.optLong("duration_ms", 0L) ?: 0L
+        return if (decorated > 0L) decorated else item.optLong("duration_ms", 0L)
+    }
+
+    /** Keeps the lengths of the songs in a queue array (`previous` or `upcoming`). */
+    private fun rememberDurations(entries: JSONArray?) {
+        if (entries == null) return
+        for (i in 0 until entries.length()) {
+            val item = entries.optJSONObject(i)?.optJSONObject("item") ?: continue
+            val uri = item.optString("uri").takeIf(String::isNotBlank) ?: continue
+            val duration = durationOf(item)
+            if (duration > 0L) knownDurations[uri] = duration
+        }
+    }
+
+    /**
+     * The moment a position was true. Soloist sends it as `timestamp_ms`; it is
+     * believed only when it is a plausible recent time on this clock (a stale or
+     * future stamp would move the bar the wrong way), otherwise it is now.
+     */
+    private fun stampOf(position: JSONObject?): Long {
+        val now = System.currentTimeMillis()
+        val told = position?.optLong("timestamp_ms", 0L) ?: 0L
+        return if (told in (now - 8_000L)..now) told else now
+    }
+
     private fun acceptEvent(event: JSONObject) {
         when (event.optString("type")) {
             "auth_state" -> _state.value = _state.value.copy(
@@ -256,40 +312,69 @@ internal object SoloistEngine {
             "state", "playback_state", "get_state" -> {
                 val item = event.optJSONObject("item")
                 val position = event.optJSONObject("position")
-                val reportedPos = position?.optLong("position_ms")
+                val reportedPos = position?.takeIf { it.has("position_ms") }?.optLong("position_ms")
                 val cur = _state.value
-                val nextPos = when {
-                    reportedPos == null -> cur.positionMs
-                    reportedPos > 0L -> reportedPos
-                    cur.status == "playing" && cur.positionMs > 0L && event.optString("status", cur.status) == "playing" -> cur.positionMs
-                    else -> reportedPos
+                val uri = item?.optString("uri")?.takeIf(String::isNotBlank)
+                val changed = uri != cur.uri
+                val status = event.optString("status", cur.status)
+                // A zero while a song is playing, with no new song, is a race between the
+                // log and the socket, not the song starting over: keep counting from
+                // the position we had.
+                val keepPosition = reportedPos == null ||
+                    (!changed && reportedPos <= 0L && cur.status == "playing" && cur.positionMs > 0L && status == "playing")
+                val nextPos = if (keepPosition) cur.positionMs else reportedPos ?: 0L
+                val nextAt = if (keepPosition) cur.positionAtMs else stampOf(position)
+                val reportedDur = durationOf(item)
+                if (uri != null && reportedDur > 0L) knownDurations[uri] = reportedDur
+                // Its own length, else one learned from the queue, else the song playing
+                // before only if it is still the same song: never the last song's.
+                val duration = when {
+                    reportedDur > 0L -> reportedDur
+                    uri != null && knownDurations[uri] != null -> knownDurations.getValue(uri)
+                    !changed -> cur.durationMs
+                    else -> 0L
                 }
-                val reportedDur = item?.optJSONObject("decorations")?.optJSONObject("playback")
-                    ?.optLong("duration_ms") ?: item?.optLong("duration_ms")
                 _state.value = cur.copy(
                     loggedIn = true,
                     active = event.optBoolean("is_active", cur.active),
-                    status = event.optString("status", cur.status),
-                    uri = item?.optString("uri")?.takeIf(String::isNotBlank),
-                    durationMs = if ((reportedDur ?: 0L) > 0L) reportedDur!! else cur.durationMs,
+                    status = status,
+                    uri = uri,
+                    durationMs = duration,
                     positionMs = nextPos,
+                    positionAtMs = nextAt,
                 )
             }
             "track_changed" -> {
                 val item = event.optJSONObject("item")
+                val uri = item?.optString("uri")?.takeIf(String::isNotBlank)
+                val reportedDur = durationOf(item)
+                if (uri != null && reportedDur > 0L) knownDurations[uri] = reportedDur
                 _state.value = _state.value.copy(
-                    uri = item?.optString("uri")?.takeIf(String::isNotBlank),
+                    uri = uri,
                     positionMs = 0L,
-                    durationMs = item?.optJSONObject("decorations")?.optJSONObject("playback")
-                        ?.optLong("duration_ms") ?: 0L,
+                    positionAtMs = System.currentTimeMillis(),
+                    durationMs = when {
+                        reportedDur > 0L -> reportedDur
+                        uri != null -> knownDurations[uri] ?: 0L
+                        else -> 0L
+                    },
                 )
             }
             "position_sync" -> event.optJSONObject("position")?.let { position ->
                 val pos = position.optLong("position_ms")
                 val cur = _state.value
                 if (pos > 0L || cur.status != "playing" || cur.positionMs <= 0L) {
-                    _state.value = cur.copy(positionMs = pos)
+                    _state.value = cur.copy(positionMs = pos, positionAtMs = stampOf(position))
                 }
+            }
+            // The queue (asked for on connect, and broadcast when it changes) names the
+            // songs coming with their lengths: learned now, so each is known before it plays.
+            "queue_changed" -> {
+                rememberDurations(event.optJSONArray("previous"))
+                rememberDurations(event.optJSONArray("upcoming"))
+                val cur = _state.value
+                val known = cur.uri?.let { knownDurations[it] }
+                if (known != null && cur.durationMs <= 0L) _state.value = cur.copy(durationMs = known)
             }
             "playback_changed" -> _state.value = _state.value.copy(
                 status = event.optString("status", _state.value.status),
