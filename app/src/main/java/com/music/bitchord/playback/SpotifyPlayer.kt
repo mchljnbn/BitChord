@@ -34,6 +34,10 @@ internal class SpotifyPlayer(
         Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
         Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
         Player.COMMAND_SEEK_TO_MEDIA_ITEM,
+        // Media3 masks the current position and playback speed (-1 / 0.0) unless
+        // the player advertises the current item. Without this the session has
+        // correct metadata but a frozen 00:00 progress bar and no duration.
+        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
         Player.COMMAND_GET_TIMELINE,
         Player.COMMAND_GET_MEDIA_ITEMS_METADATA,
         Player.COMMAND_SET_SHUFFLE_MODE,
