@@ -6,6 +6,8 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SPOTIFY_ALBUM_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_ARTIST_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_CATEGORY_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
@@ -63,6 +65,20 @@ object SpotifyUiAdapter {
             .map { it.asShelfItem() }
             .takeIf { it.isNotEmpty() }
             ?.let { shelves += HomeShelf("On repeat", it, subtitle = "Spotify", layout = ShelfLayout.LIST) }
+
+        SpotifyWebApi.allCategories()
+            .takeIf { it.isNotEmpty() }
+            ?.map { cat ->
+                ShelfItem(
+                    title = cat.name,
+                    subtitle = "",
+                    thumbnailUrl = cat.icons.largestUrl(),
+                    videoId = null,
+                    browseId = SPOTIFY_CATEGORY_PREFIX + cat.id,
+                )
+            }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { shelves += HomeShelf("Browse", it, subtitle = "Spotify") }
 
         HomeFeed(shelves, null)
     }
