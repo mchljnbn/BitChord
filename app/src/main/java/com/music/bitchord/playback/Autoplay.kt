@@ -11,10 +11,15 @@ import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.bitchord.data.spotify.SpotifyUiAdapter
+import com.music.bitchord.data.spotify.SpotifyWebApi
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** Most AutoPlay-suggested tracks kept queued ahead of the current one at once. */
 const val MAX_QUEUED_AUTOPLAY = 10
@@ -105,6 +110,45 @@ suspend fun youtubeSeedFor(song: Song): String? {
 }
 
 /**
+ * Spotify's `/v1/recommendations` is deprecated (HTTP 403 for apps created after
+ * 27 Nov 2024) and there is no replacement. This builds the closest equivalent
+ * using the endpoints that still work: find the seed track's artist, look up
+ * related artists, then take their top tracks. That gives sonically similar
+ * music from artists Spotify itself considers related — the same signal that
+ * powers Song Radio and Autoplay inside Spotify's own apps.
+ */
+suspend fun spotifySeedFor(song: Song): Result<List<Song>> = runCatching {
+    val trackId = song.videoId.removePrefix(SPOTIFY_TRACK_PREFIX).takeIf { it.isNotBlank() }
+        ?: return@runCatching emptyList()
+
+    // Find the seed track to learn its lead artist — no track(id) endpoint, so
+    // search by title + artist instead.
+    val seedTrack = SpotifyWebApi.search("${song.title} ${song.artist}", types = "track", limit = 1)
+        .tracks?.items
+        ?.firstOrNull { it.id == trackId }
+    val leadArtistId = seedTrack?.artists?.firstOrNull()?.id
+        ?: return@runCatching emptyList()
+
+    // Related artists, then their top tracks — up to MAX_QUEUED_AUTOPLAY unique
+    // tracks. Spotify caps development searches at 10 results, so keep the fan
+    // out small: 5 related artists × 2 top tracks each.
+    coroutineScope {
+        val related = SpotifyWebApi.relatedArtists(leadArtistId)
+            .filter { it.id.isNotBlank() }
+            .take(5)
+        val pages = related.map { artist ->
+            async { SpotifyWebApi.artistTopTracks(artist.id).take(2) }
+        }.awaitAll().flatten()
+        pages
+            .distinctBy { it.id }
+            .take(MAX_QUEUED_AUTOPLAY)
+            .mapNotNull { track ->
+                if (track.id.isBlank()) null else SpotifyUiAdapter.songOf(track)
+            }
+    }
+}
+
+/**
  * Loads, de-duplicates and resolves one AutoPlay batch. The playback service is
  * the only caller for the AutoPlay toggle; the player UI's explicit radio start
  * uses this same helper for its initial station batch.
@@ -114,6 +158,21 @@ suspend fun loadAutoplayTracks(
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
 ): Result<List<Song>> {
+    // Spotify rows are played by Spotify: seed from Spotify's own related
+    // artists instead of YouTube radio. YouTube's `youtubeSeedFor` returns null
+    // for them and would leave AutoPlay empty.
+    if (seedSong.videoId.startsWith(SPOTIFY_TRACK_PREFIX)) {
+        return spotifySeedFor(seedSong).map { songs ->
+            songs.map {
+                it.copy(
+                    radioName = seedSong.radioName,
+                    playbackSource = seedSong.playbackSource,
+                    playbackSourceType = seedSong.playbackSourceType,
+                    playbackSourceId = seedSong.playbackSourceId,
+                ).asQueueEntry(QueueTier.AUTOPLAY)
+            }
+        }
+    }
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
