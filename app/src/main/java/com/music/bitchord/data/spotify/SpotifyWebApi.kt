@@ -263,6 +263,7 @@ object SpotifyWebApi {
         decode<FeaturedPlaylistsWire>(
             call("GET", url("v1", "browse", "featured-playlists", query = mapOf("limit" to limit))),
         ).playlists
+            ?.items
             ?.map { it.toFull() }
             ?.let { items -> Paged(items, items.size, 0, limit, null) }
             ?: Paged()
