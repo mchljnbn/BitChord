@@ -51,10 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -833,25 +829,13 @@ private fun QueueHeadingActions(
 @Composable
 private fun QueueAddAllButton(locked: Boolean, onClick: () -> Unit) {
     val label = stringResource(Res.string.queue_add_all_to_playlist)
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = {
-            PlainTooltip(containerColor = Color(0xFF282828), contentColor = Color.White) {
-                Text(label, color = Color.White)
-            }
-        },
-        state = rememberTooltipState(),
-        focusable = false,
-        enableUserInput = !locked,
-    ) {
-        IconButton(onClick = onClick, enabled = !locked) {
-            Icon(
-                Icons.AutoMirrored.Rounded.PlaylistAdd,
-                contentDescription = label,
-                tint = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
-                modifier = Modifier.size(20.dp),
-            )
-        }
+    IconButton(onClick = onClick, enabled = !locked) {
+        Icon(
+            Icons.AutoMirrored.Rounded.PlaylistAdd,
+            contentDescription = label,
+            tint = Color.White.copy(alpha = if (locked) 0.25f else 0.75f),
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 
