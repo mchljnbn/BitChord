@@ -5007,22 +5007,39 @@ private fun BitChordApp(
                     onDispose { }
                 }
                 val playerMenuHaze = remember { HazeState() }
+                // The sheet travels every frame while opening and closing.
+                // Reading the sheet's offset/fraction directly here subscribes
+                // the whole player Box and page to that state on every frame,
+                // which is the open/close stutter. Derived state only
+                // recomposes readers when the snapped value actually changes,
+                // so sub-pixel travel no longer invalidates the whole window.
+                val sheetOffsetPx by remember {
+                    derivedStateOf { playerSheetMotion.contentOffsetPx() }
+                }
+                val playerOpenFraction by remember {
+                    derivedStateOf { playerDock.openFraction() }
+                }
+                val sheetTop by remember {
+                    derivedStateOf { playerSheetMotion.position().takeUnless { it.isNaN() } ?: 0f }
+                }
                 Box(
                     Modifier
                         // Where the app is holding the player, if it is — see
                         // [PlayerSheetMotion.contentOffsetPx]. Placement only.
-                        .offset { IntOffset(0, playerSheetMotion.contentOffsetPx()) }
+                        .offset {
+                            IntOffset(0, sheetOffsetPx)
+                        }
                         // The dim behind the player, from the window's top to
                         // its bottom whatever the player's offset, and as deep
                         // as the player is open.
                         .drawBehind {
-                            val open = playerDock.openFraction()
+                            val open = playerOpenFraction
                             // Not at all under a portrait player that is fully up:
                             // its own background is opaque, and a full-screen
                             // blend behind it is paid on every frame the window
                             // draws for nothing anyone can see.
                             if (!reducePlayerMotion && open > 0f && !(open >= 1f && playerDock.attached)) {
-                                val top = playerSheetMotion.position().takeUnless { it.isNaN() } ?: 0f
+                                val top = sheetTop
                                 drawRect(
                                     color = Color.Black.copy(alpha = PLAYER_SCRIM_ALPHA * open),
                                     topLeft = Offset(0f, -top.toInt().toFloat()),

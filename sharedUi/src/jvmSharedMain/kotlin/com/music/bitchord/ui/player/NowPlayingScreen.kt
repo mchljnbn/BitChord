@@ -2120,7 +2120,11 @@ fun NowPlayingScreen(
     fun still(): CanvasStill? = CanvasStills.current?.takeIf { it.url == stillUrl }
     // The moves the still is for. Not the drawers and popups, under which the
     // clip pauses but nothing moves.
-    val stillMoving = collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging
+    //
+    // Derived so a frame of sub-pixel sheet or collapse travel doesn't
+    // recompose this whole screen — it only flips when a move actually starts
+    // or stops, twice per trip rather than every frame between.
+    val stillMoving by remember { derivedStateOf { collapseStarted || dockMoving || lyricsOpen || queueOpen || queueDragging } }
     val queueArtworkMoving by remember { derivedStateOf { queueSlide.floatValue > 0f } }
     val gestureArtwork = dockMoving || (!lyricsOpen && (queueDragging || queueOpen || queueArtworkMoving))
     val gesturePair = pair?.takeIf { it.usesGestureSleeve(gestureArtwork) }
