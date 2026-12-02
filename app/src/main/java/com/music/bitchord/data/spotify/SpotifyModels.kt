@@ -362,3 +362,6 @@ internal data class CategoriesWire(val categories: CategoriesPageWire? = null)
 
 @Serializable
 internal data class CategoryPlaylistsWire(val playlists: Paged<PlaylistWire>? = null)
+
+@Serializable
+internal data class FeaturedPlaylistsWire(val playlists: Paged<PlaylistWire>? = null)

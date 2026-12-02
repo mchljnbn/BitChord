@@ -80,6 +80,11 @@ object SpotifyUiAdapter {
             ?.takeIf { it.isNotEmpty() }
             ?.let { shelves += HomeShelf("Browse", it, subtitle = "Spotify") }
 
+        SpotifyWebApi.featuredPlaylists(20).items
+            .map { it.asShelfItem() }
+            .takeIf { it.isNotEmpty() }
+            ?.let { shelves += HomeShelf("Featured", it, subtitle = "Spotify") }
+
         HomeFeed(shelves, null)
     }
 

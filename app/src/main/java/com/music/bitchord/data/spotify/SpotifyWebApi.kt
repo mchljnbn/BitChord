@@ -259,6 +259,14 @@ object SpotifyWebApi {
         return Paged(page.items.map { it.toFull() }, page.total, page.offset, page.limit, page.next)
     }
 
+    suspend fun featuredPlaylists(limit: Int = 20): Paged<SpotifyPlaylistFull> =
+        decode<FeaturedPlaylistsWire>(
+            call("GET", url("v1", "browse", "featured-playlists", query = mapOf("limit" to limit))),
+        ).playlists
+            ?.map { it.toFull() }
+            ?.let { Paged(it, it.size, 0, limit, null) }
+            ?: Paged()
+
     suspend fun topArtists(limit: Int = 20): Paged<SpotifyArtist> =
         decode<Paged<SpotifyArtist>>(
             call("GET", url("v1", "me", "top", "artists", query = mapOf("limit" to limit))),
