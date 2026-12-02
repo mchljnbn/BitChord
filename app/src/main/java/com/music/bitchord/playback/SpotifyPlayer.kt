@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
+import com.music.bitchord.data.model.durationMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -47,6 +48,8 @@ internal class SpotifyPlayer(
     private var playWhenReady = false
     private var playbackState = Player.STATE_IDLE
     private var positionMs = 0L
+
+    /** Soloist's own word on the song's length; [C.TIME_UNSET] until it says. */
     private var durationMs = C.TIME_UNSET
     private var positionUpdatedAtMs = System.currentTimeMillis()
     private var shuffleModeEnabled = false
@@ -57,16 +60,26 @@ internal class SpotifyPlayer(
     private var loadGeneration = 0L
     private var stateJob: Job? = null
 
+    /** The length the queued row itself states, for the song [metadataDurationId]; see [effectiveDurationMs]. */
+    private var metadataDurationId: String? = null
+    private var metadataDurationMs = C.TIME_UNSET
+
     init {
         stateJob = scope.launch(Dispatchers.Main.immediate) {
             SoloistEngine.state.collect { state ->
                 if (released) return@collect
                 val matching = items.indexOfFirst { it.mediaId == state.uri }
+                // Another song than the one we had: its length is its own, not the last one's.
+                val songChanged = matching >= 0 && matching != currentIndex
                 if (matching >= 0) currentIndex = matching
                 if (state.uri != null && matching >= 0) {
                     val wasPlaying = playWhenReady || state.status == "playing" || state.status == "buffering"
                     positionMs = state.positionMs.coerceAtLeast(0L)
-                    positionUpdatedAtMs = System.currentTimeMillis()
+                    // Counted from the moment Soloist's position was true, not from whenever
+                    // this event arrived: an unrelated update (a queue, a length) re-stamped
+                    // the old position as new and pulled the progress bar back.
+                    positionUpdatedAtMs = state.positionAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+                    if (songChanged) durationMs = C.TIME_UNSET
                     if (state.durationMs > 0L) durationMs = state.durationMs
 
                     if (state.status == "stopped") {
@@ -134,6 +147,23 @@ internal class SpotifyPlayer(
         }
     }
 
+    /**
+     * The song's length: Soloist's, once it has said it, and until then the one
+     * the queued row carries (from Spotify's own track data). Without the
+     * fallback a song had no length for the first moments of every load, which
+     * is exactly when the lyrics are looked up: LRCLIB and the other sources
+     * match on length, and a length of nothing finds nothing or the wrong cut.
+     */
+    private fun effectiveDurationMs(index: Int): Long {
+        if (durationMs != C.TIME_UNSET && durationMs > 0L) return durationMs
+        val item = items.getOrNull(index) ?: return C.TIME_UNSET
+        if (item.mediaId != metadataDurationId) {
+            metadataDurationId = item.mediaId
+            metadataDurationMs = item.toSong().durationMillis().takeIf { it > 0L } ?: C.TIME_UNSET
+        }
+        return metadataDurationMs
+    }
+
     /** Called when StableSessionPlayer hands the active queue to Spotify. */
     fun adoptPlayback(
         shouldPlay: Boolean,
@@ -160,10 +190,11 @@ internal class SpotifyPlayer(
     override fun getState(): State {
         if (released) return State.Builder().build()
         val index = currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        val duration = effectiveDurationMs(index)
         val playlist = items.mapIndexed { i, item ->
             MediaItemData.Builder(item.mediaId)
                 .setMediaItem(item)
-                .setDurationUs(if (i == index && durationMs != C.TIME_UNSET) C.msToUs(durationMs) else C.TIME_UNSET)
+                .setDurationUs(if (i == index && duration != C.TIME_UNSET) C.msToUs(duration) else C.TIME_UNSET)
                 .setIsSeekable(true)
                 .build()
         }
@@ -183,7 +214,7 @@ internal class SpotifyPlayer(
                 if (playWhenReady && safeState == Player.STATE_READY) {
                     val elapsed = (System.currentTimeMillis() - positionUpdatedAtMs).coerceAtLeast(0L)
                     val pos = base + elapsed
-                    if (durationMs != C.TIME_UNSET) pos.coerceAtMost(durationMs.coerceAtLeast(0L)) else pos
+                    if (duration != C.TIME_UNSET) pos.coerceAtMost(duration.coerceAtLeast(0L)) else pos
                 } else base
             }
             .setShuffleModeEnabled(shuffleModeEnabled)
@@ -264,6 +295,7 @@ internal class SpotifyPlayer(
         currentIndex = target
         this.positionMs = positionMs.coerceAtLeast(0L)
         this.positionUpdatedAtMs = System.currentTimeMillis()
+        if (!sameTrack) durationMs = C.TIME_UNSET
         if (sameTrack && queueLoaded) {
             SoloistEngine.seek(this.positionMs)
         } else {
@@ -290,6 +322,7 @@ internal class SpotifyPlayer(
         positionMs = nextPosition
         positionUpdatedAtMs = System.currentTimeMillis()
         durationMs = C.TIME_UNSET
+        metadataDurationId = null
         playerError = null
         if (!sameSelection) {
             loadGeneration++
