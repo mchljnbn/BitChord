@@ -3572,7 +3572,7 @@ class PlaybackService : MediaLibraryService() {
         // A stale canonical order would let turning shuffle off splice that
         // album back in whenever the party plays one of its tracks.
         if (ListenTogether.state.value.inParty) QueueShuffle.clearCanonicalContext()
-        player?.let(QueueShuffle::toggle)
+        (sessionFacade ?: player)?.let(QueueShuffle::toggle)
         refreshCustomLayouts()
     }
 

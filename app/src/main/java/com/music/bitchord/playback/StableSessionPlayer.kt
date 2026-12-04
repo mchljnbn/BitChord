@@ -231,7 +231,12 @@ internal class StableSessionPlayer(
             .setPlaybackSuppressionReason(p.playbackSuppressionReason)
             .setPlayerError(p.playerError)
             .setRepeatMode(p.repeatMode)
-            .setShuffleModeEnabled(p.shuffleModeEnabled)
+            // BitChord's shuffle is a queue edit, not ExoPlayer's random
+            // order. Spotify's delegate has its own flag, which must stay off
+            // because the queue handed to Soloist is already in the order the
+            // listener sees. Report the app's flag so notifications and
+            // controllers draw the toggle correctly on either backend.
+            .setShuffleModeEnabled(QueueShuffle.enabled.value)
             .setIsLoading(p.isLoading)
             .setSeekBackIncrementMs(p.seekBackIncrement)
             .setSeekForwardIncrementMs(p.seekForwardIncrement)
@@ -299,7 +304,15 @@ internal class StableSessionPlayer(
     }
 
     override fun handleSetShuffleModeEnabled(enabled: Boolean): ListenableFuture<*> {
-        delegate.shuffleModeEnabled = enabled
+        // App shuffle is queue reordering (QueueShuffle), not native player
+        // shuffle. Reorder the active queue in place so the order the user sees
+        // is the order that plays on both local and Spotify backends.
+        // Guard against feedback: SessionPlayer/listener may forward the app's
+        // own flag back here via `player.shuffleModeEnabled = ...`; that is
+        // already-applied state, not a second toggle request.
+        if (enabled == QueueShuffle.enabled.value) return done()
+        QueueShuffle.toggle(this)
+        invalidateState()
         return done()
     }
 

@@ -85,6 +85,11 @@ object SpotifyUiAdapter {
             .takeIf { it.isNotEmpty() }
             ?.let { shelves += HomeShelf("Featured", it, subtitle = "Spotify") }
 
+        SpotifyWebApi.newReleases(20).items
+            .map { it.asShelfItem() }
+            .takeIf { it.isNotEmpty() }
+            ?.let { shelves += HomeShelf("New releases", it, subtitle = "Spotify") }
+
         HomeFeed(shelves, null)
     }
 

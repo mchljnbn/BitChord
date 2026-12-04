@@ -11,11 +11,14 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.music.bitchord.data.model.SPOTIFY_TRACK_PREFIX
+import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.durationMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Media3 adapter for Spotify's official Soloist player. */
 @OptIn(UnstableApi::class)
@@ -63,6 +66,15 @@ internal class SpotifyPlayer(
     private var queueLoaded = false
     private var loadGeneration = 0L
     private var stateJob: Job? = null
+
+    /**
+     * Coalesces the several queue edits a shuffle makes into one Connect
+     * `set_queue`, so Soloist gets the finished order rather than each step of
+     * it. See [syncRemoteQueue].
+     */
+    private var queueSyncJob: Job? = null
+    private var queueSyncSerial = 0L
+    private var queueEntrySerial = 0L
 
     /** The length the queued row itself states, for the song [metadataDurationId]; see [effectiveDurationMs]. */
     private var metadataDurationId: String? = null
@@ -255,6 +267,7 @@ internal class SpotifyPlayer(
         playWhenReady = false
         loadGeneration++
         queueLoaded = false
+        queueSyncJob?.cancel()
         playbackState = Player.STATE_IDLE
         SoloistEngine.pause()
         invalidateState()
@@ -264,6 +277,7 @@ internal class SpotifyPlayer(
     override fun handleRelease(): ListenableFuture<*> {
         released = true
         loadGeneration++
+        queueSyncJob?.cancel()
         stateJob?.cancel()
         stateJob = null
         SoloistEngine.pause()
@@ -275,8 +289,9 @@ internal class SpotifyPlayer(
     }
 
     override fun handleSetShuffleModeEnabled(enabled: Boolean): ListenableFuture<*> {
-        shuffleModeEnabled = enabled
-        SoloistEngine.setShuffle(enabled)
+        // BitChord shuffle is queue reordering (QueueShuffle). Never enable
+        // Soloist/Spotify native shuffle on top of that.
+        shuffleModeEnabled = false
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -353,6 +368,7 @@ internal class SpotifyPlayer(
         val at = index.coerceIn(0, items.size)
         items.addAll(at, mediaItems)
         if (at <= currentIndex && mediaItems.isNotEmpty()) currentIndex += mediaItems.size
+        scheduleRemoteQueueSync()
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -366,6 +382,7 @@ internal class SpotifyPlayer(
         items.subList(from, to).clear()
         items.addAll(newIndex.coerceIn(0, items.size), moving)
         currentIndex = items.indexOfFirst { it.mediaId == currentId }.takeIf { it >= 0 } ?: 0
+        scheduleRemoteQueueSync()
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -381,6 +398,7 @@ internal class SpotifyPlayer(
         items.subList(from, to).clear()
         items.addAll(from.coerceAtMost(items.size), mediaItems)
         currentIndex = items.indexOfFirst { it.mediaId == currentId }.takeIf { it >= 0 } ?: 0
+        scheduleRemoteQueueSync()
         invalidateState()
         return Futures.immediateVoidFuture()
     }
@@ -393,13 +411,66 @@ internal class SpotifyPlayer(
         currentIndex = items.indexOfFirst { it.mediaId == currentId }.takeIf { it >= 0 }
             ?: currentIndex.coerceAtMost(items.lastIndex.coerceAtLeast(0))
         if (items.isEmpty()) {
+            queueSyncJob?.cancel()
             playbackState = Player.STATE_IDLE
             playWhenReady = false
             queueLoaded = false
             SoloistEngine.pause()
+        } else {
+            scheduleRemoteQueueSync()
         }
         invalidateState()
         return Futures.immediateVoidFuture()
+    }
+
+    /**
+     * Tells Soloist the running order now that the queue has been edited in
+     * place. A shuffle is a queue edit in BitChord (see [QueueShuffle]), but
+     * Soloist owns the queue that decides what its next skip and its own
+     * automatic advance play. Without this the list on screen is shuffled
+     * while the device follows the order it was originally given.
+     *
+     * Several edits make one order — QueueShuffle rewrites the queue in up to
+     * two `replaceMediaItems` calls — so they are coalesced into one
+     * `set_queue` a moment after the last.
+     */
+    private fun scheduleRemoteQueueSync() {
+        if (!queueLoaded || items.size <= 1 || released) return
+        queueSyncJob?.cancel()
+        val serial = ++queueSyncSerial
+        queueSyncJob = scope.launch(Dispatchers.Main.immediate) {
+            delay(160)
+            if (released || serial != queueSyncSerial || !queueLoaded) return@launch
+            val current = currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
+            val upcomingItems = items.drop(current + 1)
+                .filter { it.mediaId.startsWith(SPOTIFY_TRACK_PREFIX) }
+            val previousItems = items.take(current)
+                .filter { it.mediaId.startsWith(SPOTIFY_TRACK_PREFIX) }
+            if (upcomingItems.isEmpty() && previousItems.isEmpty()) return@launch
+            // Reuse the uid Soloist already gave each place, so the device
+            // recognises the same queue entries in their new order; only songs
+            // it has not named yet get a uid of ours. The history before the
+            // playing song goes too, in the app's own order (oldest first), so
+            // skipping back follows the list that is on screen.
+            val knownNext = SoloistEngine.state.value.upcoming.toMutableList()
+            val knownPrevious = SoloistEngine.state.value.previous.reversed().toMutableList()
+            fun entry(item: MediaItem, known: MutableList<SoloistEngine.QueueEntry>): SoloistEngine.QueueEntry {
+                val index = known.indexOfFirst { it.uri == item.mediaId }
+                if (index >= 0) return known.removeAt(index)
+                return SoloistEngine.QueueEntry(
+                    uid = "bc${queueEntrySerial++}",
+                    source = when (item.queueTier) {
+                        QueueTier.USER_QUEUE -> "queue"
+                        QueueTier.AUTOPLAY -> "autoplay"
+                        else -> "context"
+                    },
+                    uri = item.mediaId,
+                )
+            }
+            val previous = previousItems.map { entry(it, knownPrevious) }
+            val next = upcomingItems.map { entry(it, knownNext) }
+            withContext(Dispatchers.IO) { SoloistEngine.setQueue(previous, next) }
+        }
     }
 
     private fun loadCurrent(position: Long, startPlaying: Boolean) {
@@ -442,6 +513,9 @@ internal class SpotifyPlayer(
                 positionUpdatedAtMs = System.currentTimeMillis()
                 playbackState = if (startPlaying) Player.STATE_BUFFERING else Player.STATE_READY
                 playWhenReady = startPlaying
+                // Learn Soloist's queue entry ids early so the first shuffle/edit
+                // can keep the same places in place instead of minting new ones.
+                SoloistEngine.askQueue()
             } else {
                 playerError = PlaybackException(
                     "Spotify did not accept playback on the BitChord Soloist device.",

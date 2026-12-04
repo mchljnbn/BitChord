@@ -28,6 +28,9 @@ internal object SoloistEngine {
     private val _state = MutableStateFlow(State())
     val state = _state.asStateFlow()
 
+    /** One place in Soloist's queue: [source] is context, queue or autoplay. */
+    data class QueueEntry(val uid: String, val source: String, val uri: String)
+
     data class State(
         val running: Boolean = false,
         val loggedIn: Boolean = false,
@@ -44,6 +47,9 @@ internal object SoloistEngine {
         val positionAtMs: Long = 0L,
         val durationMs: Long = 0L,
         val error: String? = null,
+        /** Soloist's own queue: what played, newest first, and what comes next, next first. */
+        val previous: List<QueueEntry> = emptyList(),
+        val upcoming: List<QueueEntry> = emptyList(),
     )
 
     @Volatile private var app: Context? = null
@@ -293,6 +299,31 @@ internal object SoloistEngine {
     }
 
     /**
+     * A queue array as entries: the uid Spotify gave each place, what it came
+     * from (context, queue, autoplay) and the track it holds. Used both to
+     * show what is next and to name places when a reordered queue is sent back
+     * with a Connect `set_queue`.
+     */
+    private fun entries(list: JSONArray?): List<QueueEntry> =
+        (0 until (list?.length() ?: 0)).mapNotNull { i ->
+            val entry = list!!.optJSONObject(i) ?: return@mapNotNull null
+            val item = entry.optJSONObject("item") ?: return@mapNotNull null
+            val uri = item.optString("uri").takeIf(String::isNotBlank) ?: return@mapNotNull null
+            val source = entry.optString("source").takeIf(String::isNotBlank) ?: "context"
+            QueueEntry(entry.optString("uid", "$i:$uri"), source, uri)
+        }
+
+    private var queueAskedAt = 0L
+
+    /** Asks Soloist for the whole queue; a broadcast is cut at ten entries. */
+    fun askQueue() {
+        val now = System.currentTimeMillis()
+        if (now - queueAskedAt < 1_000L) return
+        queueAskedAt = now
+        command("get_queue", "limit" to 0)
+    }
+
+    /**
      * The moment a position was true. Soloist sends it as `timestamp_ms`; it is
      * believed only when it is a plausible recent time on this clock (a stale or
      * future stamp would move the bar the wrong way), otherwise it is now.
@@ -370,11 +401,20 @@ internal object SoloistEngine {
             // The queue (asked for on connect, and broadcast when it changes) names the
             // songs coming with their lengths: learned now, so each is known before it plays.
             "queue_changed" -> {
+                val previous = entries(event.optJSONArray("previous"))
+                val upcoming = entries(event.optJSONArray("upcoming"))
                 rememberDurations(event.optJSONArray("previous"))
                 rememberDurations(event.optJSONArray("upcoming"))
                 val cur = _state.value
                 val known = cur.uri?.let { knownDurations[it] }
-                if (known != null && cur.durationMs <= 0L) _state.value = cur.copy(durationMs = known)
+                _state.value = cur.copy(
+                    previous = previous,
+                    upcoming = upcoming,
+                    durationMs = if (known != null && cur.durationMs <= 0L) known else cur.durationMs,
+                )
+                // The broadcast is cut at ten either way; ask for the whole
+                // queue once more whenever it went past that.
+                if (previous.size >= 10 || upcoming.size >= 10) askQueue()
             }
             "playback_changed" -> _state.value = _state.value.copy(
                 status = event.optString("status", _state.value.status),
@@ -469,5 +509,67 @@ internal object SoloistEngine {
     fun setRepeat(mode: Int) {
         command("set_repeat_track", "enabled" to (mode == androidx.media3.common.Player.REPEAT_MODE_ONE))
         command("set_repeat_context", "enabled" to (mode == androidx.media3.common.Player.REPEAT_MODE_ALL))
+    }
+
+    /** Shows an edited queue at once, until Soloist reports the change back. */
+    fun expectQueue(upcoming: List<QueueEntry>) {
+        _state.value = _state.value.copy(upcoming = upcoming)
+    }
+
+    /**
+     * Soloist's queue in a new order, or with songs taken out: a Connect
+     * `set_queue` to its device, as the Spotify app sends when its queue is
+     * edited. [previous] oldest first, [next] next first. Blocking; call it
+     * off the main thread.
+     *
+     * The app owns the order it draws (see [QueueShuffle]), so a shuffle or a
+     * queue edit changes the list under a song that is still playing. Sending
+     * the running order keeps what Soloist plays next in step with what the
+     * listener sees, without reloading the song.
+     */
+    fun setQueue(previous: List<QueueEntry>, next: List<QueueEntry>): Boolean {
+        val device = deviceId ?: return false
+        val revision = runCatching {
+            JSONObject(dev.lelonio.square.nativecore.NativeBridge.remoteState())
+                .takeIf { it.optString("activeDevice") == device }
+                ?.optString("queueRevision")
+        }.getOrNull().orEmpty()
+        fun tracks(entries: List<QueueEntry>) = JSONArray().apply {
+            entries.forEach { entry ->
+                put(
+                    JSONObject()
+                        .put("uri", entry.uri)
+                        .put("uid", entry.uid)
+                        .put("provider", entry.source)
+                        .put(
+                            "metadata",
+                            JSONObject().apply { if (entry.source == "queue") put("is_queued", "true") },
+                        ),
+                )
+            }
+        }
+        val body = JSONObject().put(
+            "command",
+            JSONObject()
+                .put("endpoint", "set_queue")
+                .put("next_tracks", tracks(next))
+                .put("prev_tracks", tracks(previous))
+                .put("queue_revision", revision)
+                .put("logging_params", JSONObject()),
+        )
+        val sent = runCatching {
+            dev.lelonio.square.nativecore.NativeBridge.remoteCommand(device, body.toString())
+        }
+        return sent.fold(
+            onSuccess = {
+                Log.i(TAG, "queue set: ${previous.size} before, ${next.size} next")
+                expectQueue(next)
+                true
+            },
+            onFailure = {
+                Log.w(TAG, "queue not set: ${it.message}")
+                false
+            },
+        )
     }
 }
