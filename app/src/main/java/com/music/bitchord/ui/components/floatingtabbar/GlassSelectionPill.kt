@@ -152,6 +152,11 @@ internal class GlassPillMotion(
     private var dragTarget = 0.0
     private var dragFollow = 0.0
 
+    /** True while the finger is holding the pill — the lens is skipped then so
+     *  the refraction shader is not rebuilt every frame while the pill moves. */
+    var isDragging: Boolean = false
+        get() = dragging
+
     /** How fast the pill was following the finger, in tab steps a second. */
     private var dragFollowVel = 0.0
 
@@ -460,58 +465,83 @@ internal class GlassPillMotion(
  * single noisy frame cannot flick it. Tuned in dp/s².
  */
 private class PillSquashModel {
-    private val history = ArrayList<Pair<Double, Double>>()
+    private val history = DoubleArray(MAX_HISTORY)
+    private val historyTime = DoubleArray(MAX_HISTORY)
+    private var write = 0
+    private var count = 0
     var isTracking = false
         private set
     private var value = 0.0
 
     fun start() {
-        history.clear()
+        write = 0
+        count = 0
         value = 0.0
         isTracking = true
     }
 
     fun stop() {
         isTracking = false
-        history.clear()
+        write = 0
+        count = 0
         value = 0.0
     }
 
     fun track(x: Double, now: Double, dt: Double): Double {
         if (!isTracking) return value
-        history.add(x to now)
-        val cutoff = now - SAMPLE_WINDOW
-        history.removeAll { it.second < cutoff }
-        val raw = (averageAcceleration() * SENSITIVITY).coerceIn(-MAX_DEFORMATION, MAX_DEFORMATION)
+        history[write] = x
+        historyTime[write] = now
+        write = (write + 1) % MAX_HISTORY
+        count = (count + 1).coerceAtMost(MAX_HISTORY)
+        val raw = (averageAcceleration(now) * SENSITIVITY).coerceIn(-MAX_DEFORMATION, MAX_DEFORMATION)
         val ease = (dt / RESPONSE_TIME).coerceIn(0.0, 1.0)
         value += (raw - value) * ease
         return value
     }
 
-    private fun averageAcceleration(): Double {
-        if (history.size < 3) return 0.0
-        val velocities = ArrayList<Pair<Double, Double>>(history.size)
-        for (i in 1 until history.size) {
-            val dt = history[i].second - history[i - 1].second
-            if (dt <= 0) continue
-            velocities.add(
-                (history[i].first - history[i - 1].first) / dt to
-                    (history[i].second + history[i - 1].second) / 2,
-            )
-        }
-        if (velocities.size < 2) return 0.0
+    private fun averageAcceleration(now: Double): Double {
+        if (count < 3) return 0.0
+        val cutoff = now - SAMPLE_WINDOW
+        val n = count.coerceAtMost(MAX_HISTORY)
         var total = 0.0
-        var count = 0
-        for (i in 1 until velocities.size) {
-            val dt = velocities[i].second - velocities[i - 1].second
-            if (dt <= 0) continue
-            total += (velocities[i].first - velocities[i - 1].first) / dt
-            count++
+        var accelCount = 0
+        var prevX: Double = 0.0
+        var prevT: Double = 0.0
+        var prevVel: Double = 0.0
+        var prevVelT: Double = 0.0
+        var havePrev = false
+        var havePrevVel = false
+        for (i in 0 until n) {
+            val idx = (write + i) % MAX_HISTORY
+            val t = historyTime[idx]
+            if (t < cutoff) continue
+            val x = history[idx]
+            if (havePrev) {
+                val dt = t - prevT
+                if (dt > 0) {
+                    val vel = (x - prevX) / dt
+                    if (havePrevVel) {
+                        val velDt = t - prevVelT
+                        if (velDt > 0) {
+                            total += (vel - prevVel) / velDt
+                            accelCount++
+                        }
+                    }
+                    prevVel = vel
+                    prevVelT = t
+                    havePrevVel = true
+                }
+            }
+            prevX = x
+            prevT = t
+            havePrev = true
         }
-        return if (count == 0) 0.0 else total / count
+        return if (accelCount == 0) 0.0 else total / accelCount
     }
 
     private companion object {
+        /** Ring size: 0.3 s at 120 fps, rounded up, so the buffer never laps itself. */
+        private const val MAX_HISTORY = 64
         const val SAMPLE_WINDOW = 0.3
         const val SENSITIVITY = 0.00007
 
@@ -585,7 +615,11 @@ internal fun GlassSelectionPill(
             backdrop = backdrop,
             shape = { shape },
             effects = {
-                if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Skip the refraction lens while the finger holds the pill:
+                // its parameters change every frame during a drag, which
+                // rebuilds the shader and hitches the glass. The lens returns
+                // on landing, when the pill is still enough to read it.
+                if (!glassPerformance && !motion.isDragging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     lens(
                         refractionHeight = LENS_HEIGHT.toPx() * motion.glassPresence,
                         refractionAmount = LENS_AMOUNT.toPx() * motion.material,

@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -45,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -75,7 +78,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.LottieBurst
 import com.music.bitchord.ui.components.backdrop.backdrops.SnapshotBackdrop
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.flow.first
@@ -454,8 +459,15 @@ fun <T : Any> IosMenuPopover(
     val reduceMotion = appReduceAnimation || systemAnimationsOff
 
     val progress = remember { Animatable(0f) }
+    // Counts each time the menu pops, for the landing ripple.
+    var menuOpens by remember { mutableIntStateOf(0) }
+    // Where the panel sits on screen, captured on first placement so the
+    // landing ripple can burst from it. Resets when the menu closes.
+    var panelCenter by remember { mutableStateOf(Offset.Zero) }
+    var panelPlaced by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
         if (open) {
+            panelPlaced = false
             // The opening frame is the heaviest the menu has: every row
             // composed and measured, the player pausing its canvas, and the
             // still the frost blurs taken and read back. Grown from that frame,
@@ -498,14 +510,15 @@ fun <T : Any> IosMenuPopover(
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
 
-    Layout(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { overlayOffset = it.positionInWindow() }
-            // Nothing under the menu moves while it is up: a drag that the
-            // rows didn't take would otherwise reach the sheet the player is
-            // in and pull the whole player down. Taps still go through.
-            .containSheetGestures(),
+    Box(Modifier.fillMaxSize()) {
+        Layout(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { overlayOffset = it.positionInWindow() }
+                // Nothing under the menu moves while it is up: a drag that the
+                // rows didn't take would otherwise reach the sheet the player is
+                // in and pull the whole player down. Taps still go through.
+                .containSheetGestures(),
         content = {
             Box(
                 Modifier
@@ -537,7 +550,17 @@ fun <T : Any> IosMenuPopover(
                         backdrop = backdrop,
                         hazeState = hazeState,
                         castsShadow = false,
-                    ),
+                    )
+                    .onPlaced {
+                        if (open && !panelPlaced) {
+                            panelPlaced = true
+                            val coords = it
+                            val pos = coords.positionInWindow()
+                            val sz = coords.size
+                            panelCenter = Offset(pos.x + sz.width / 2f, pos.y + sz.height / 2f)
+                            menuOpens++
+                        }
+                    },
                 propagateMinConstraints = true,
             ) {
                 // The rows in a layer of their own. The frost under them is
@@ -609,5 +632,19 @@ fun <T : Any> IosMenuPopover(
                 compositingStrategy = CompositingStrategy.Offscreen
             }
         }
+    }
+    // Landing ripple where the menu pops — the panel's own sparkle,
+    // over the page and nothing between openings.
+    LottieBurst(
+        rawRes = R.raw.fx_pill_landing,
+        trigger = menuOpens,
+        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+        modifier = Modifier
+            .size(64.dp)
+            .graphicsLayer {
+                translationX = panelCenter.x - 32.dp.toPx()
+                translationY = panelCenter.y - 32.dp.toPx()
+            },
+    )
     }
 }

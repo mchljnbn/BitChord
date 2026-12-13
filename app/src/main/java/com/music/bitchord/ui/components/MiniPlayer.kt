@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.DisposableEffect
@@ -395,7 +396,12 @@ fun MiniPlayer(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
     val sparks = remember { mutableIntStateOf(0) }
+    // Counts each time the bar starts loading, for the landing ripple.
+    val loadingStarts = remember { mutableIntStateOf(0) }
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    LaunchedEffect(isLoading) {
+        if (isLoading) loadingStarts.intValue++
+    }
     val nextMotion = rememberPlayerSkipMotion(active = animationsActive, reduceMotion = reduceAnimation)
     val playPauseMotion = rememberPlayerPlayPauseMotion(
         isPlaying = isPlaying,
@@ -503,6 +509,13 @@ fun MiniPlayer(
                         color = MaterialTheme.colorScheme.onBackground,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(SPINNER_SIZE),
+                    )
+                    // Sparkle burst when loading starts.
+                    LottieBurst(
+                        rawRes = R.raw.fx_pill_landing,
+                        trigger = loadingStarts.intValue,
+                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                        modifier = Modifier.requiredSize(56.dp),
                     )
                 }
             } else {

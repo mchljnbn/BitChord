@@ -39,6 +39,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
@@ -62,6 +64,7 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
+import com.music.bitchord.ui.components.LottieBurst
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
@@ -320,6 +323,11 @@ private fun GlassNowPlaying(
 ) {
     val haptics = rememberHaptics()
     val pressSource = remember { MutableInteractionSource() }
+    // Counts each time the bar starts loading, for the landing ripple.
+    val loadingStarts = remember { mutableIntStateOf(0) }
+    LaunchedEffect(isLoading) {
+        if (isLoading) loadingStarts.intValue++
+    }
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val nextMotion = rememberPlayerSkipMotion(active = animationsActive, reduceMotion = reduceAnimation)
     val playPauseMotion = rememberPlayerPlayPauseMotion(
@@ -455,6 +463,13 @@ private fun GlassNowPlaying(
                         color = contentColor,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(if (isInline) 18.dp else 20.dp),
+                    )
+                    // Sparkle burst when loading starts.
+                    LottieBurst(
+                        rawRes = R.raw.fx_pill_landing,
+                        trigger = loadingStarts.intValue,
+                        tint = contentColor.copy(alpha = 0.85f),
+                        modifier = Modifier.requiredSize(56.dp),
                     )
                 }
             } else {

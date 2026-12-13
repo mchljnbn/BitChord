@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -42,13 +44,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.LottieBurst
 import com.music.bitchord.ui.player.PlayerBackHandler
 import com.music.bitchord.ui.player.additiveChrome
 import com.music.bitchord.ui.utils.containSheetGestures
@@ -118,8 +123,15 @@ fun <T : Any> HeldContextMenu(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
 
     val progress = remember { Animatable(0f) }
+    // Counts each time the menu lifts, for the landing ripple.
+    var menuOpens by remember { mutableIntStateOf(0) }
+    // Where the held item's card sits on screen, captured on first placement so
+    // the landing ripple can burst from it. Resets when the menu closes.
+    var cardCenter by remember { mutableStateOf(Offset.Zero) }
+    var placed by remember { mutableStateOf(false) }
     LaunchedEffect(open) {
         if (open) {
+            placed = false
             progress.animateTo(
                 1f,
                 if (reduceMotion) {
@@ -171,10 +183,11 @@ fun <T : Any> HeldContextMenu(
     val insets = WindowInsets.safeDrawing
     var overlayOffset by remember { mutableStateOf(Offset.Zero) }
 
-    Layout(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { overlayOffset = it.positionInWindow() }
+    Box(Modifier.fillMaxSize()) {
+        Layout(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { overlayOffset = it.positionInWindow() }
             .then(if (inPlayerSheet) Modifier.containSheetGestures() else Modifier)
             // Once it is on its way out nothing on it answers any more — a
             // second tap on a row mid-exit would run its action twice.
@@ -223,7 +236,17 @@ fun <T : Any> HeldContextMenu(
                             Modifier
                         },
                     )
-                    .padding(platePadding),
+                    .padding(platePadding)
+                    .onPlaced {
+                        if (open && !placed) {
+                            placed = true
+                            val coords = it
+                            val pos = coords.positionInWindow()
+                            val sz = coords.size
+                            cardCenter = Offset(pos.x + sz.width / 2f, pos.y + sz.height / 2f)
+                            menuOpens++
+                        }
+                    },
             ) {
                 val renderPreview = if (requested != null) preview else lastPreview
                 if (renderPreview != null) {
@@ -359,6 +382,20 @@ fun <T : Any> HeldContextMenu(
                 }
             }
         }
+    }
+    // Landing ripple where the item was lifted — the menu's own sparkle,
+    // over the page and nothing between openings.
+    LottieBurst(
+        rawRes = R.raw.fx_pill_landing,
+        trigger = menuOpens,
+        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+        modifier = Modifier
+            .size(64.dp)
+            .graphicsLayer {
+                translationX = cardCenter.x - 32.dp.toPx()
+                translationY = cardCenter.y - 32.dp.toPx()
+            },
+    )
     }
 }
 

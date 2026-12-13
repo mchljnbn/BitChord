@@ -11,13 +11,17 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -26,7 +30,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.ui.components.LottieBurst
 import com.music.bitchord.ui.player.playerBarSurface
 import dev.chrisbanes.haze.HazeState
 
@@ -46,6 +52,11 @@ fun QueueActionNoticeHost(
     hazeState: HazeState? = null,
 ) {
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    // Counts each time a notice appears, for the landing ripple.
+    val noticeShows = remember { mutableIntStateOf(0) }
+    LaunchedEffect(notice) {
+        if (notice != null) noticeShows.intValue++
+    }
 
     AnimatedContent(
         targetState = notice,
@@ -94,6 +105,14 @@ fun QueueActionNoticeHost(
                     }
                 }
             }
+            // Landing ripple when the notice pops — a sparkle over it and nothing between.
+            LottieBurst(
+                rawRes = R.raw.fx_pill_landing,
+                trigger = noticeShows.intValue,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier
+                    .size(48.dp),
+            )
         }
     }
 }
