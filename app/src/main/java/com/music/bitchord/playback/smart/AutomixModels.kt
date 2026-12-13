@@ -83,6 +83,7 @@ object AutomixModels {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     @Volatile private var filesDir: File? = null
+    @Volatile private var appContext: Context? = null
     private var job: Job? = null
     private var failedAt = 0L
 
@@ -93,6 +94,7 @@ object AutomixModels {
     fun install(context: Context) {
         synchronized(lock) {
             if (filesDir != null) return
+            appContext = context.applicationContext
             filesDir = context.applicationContext.filesDir
         }
         if (ALL.all(::isPresent)) _state.value = State.Ready
@@ -114,9 +116,55 @@ object AutomixModels {
      */
     fun path(model: Model): String {
         val file = fileFor(model) ?: throw FileNotFoundException("AutomixModels.install was never called")
-        if (isPresent(model)) return file.absolutePath
+        if (isPresent(model) || restoreBundledAsset(model)) return file.absolutePath
         request(force = false)
         throw FileNotFoundException("${model.fileName} has not been downloaded yet")
+    }
+
+    /**
+     * Some builds already ship a verified model in app/src/main/assets. Prefer
+     * that local copy before starting a network download: Karaoke must not
+     * silently fall back to centre cancellation merely because the release
+     * asset has not been fetched yet.
+     *
+     * The copy is lazy (only when the model is first requested), streamed to a
+     * temporary file, and accepted only when both the published size and hash
+     * match. Missing assets simply return false so release downloading remains
+     * the normal fallback for models that are not bundled.
+     */
+    private fun restoreBundledAsset(model: Model): Boolean {
+        val context = appContext ?: return false
+        val target = fileFor(model) ?: return false
+        if (isPresent(model)) return true
+        val part = File(target.parentFile, "${model.fileName}.asset.part")
+        return runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var copied = 0L
+            context.assets.open(model.fileName).use { input ->
+                part.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
+                        copied += count
+                        if (copied > model.bytes) throw IOException("${model.fileName} asset is larger than expected")
+                    }
+                }
+            }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (copied != model.bytes || hash != model.sha256) {
+                throw IOException("${model.fileName} bundled asset failed verification")
+            }
+            if (!part.renameTo(target)) throw IOException("Could not install bundled ${model.fileName}")
+            Log.i(TAG, "Restored verified bundled model ${model.fileName}")
+            true
+        }.getOrElse {
+            part.delete()
+            if (it !is FileNotFoundException) Log.w(TAG, "Bundled model unavailable: ${model.fileName}", it)
+            false
+        }
     }
 
     /** Settings' Download / Retry: fetch whatever is missing now, whether or not Automix is on. */
