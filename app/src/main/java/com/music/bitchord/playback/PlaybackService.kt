@@ -762,6 +762,8 @@ class PlaybackService : MediaLibraryService() {
      */
     private val spatialAudioProcessorA = SpatialAudioProcessor()
     private val spatialAudioProcessorB = SpatialAudioProcessor()
+    private val karaokeProcessorA = KaraokeProcessor()
+    private val karaokeProcessorB = KaraokeProcessor()
     private val equalizerProcessorA = EqualizerProcessor()
     private val equalizerProcessorB = EqualizerProcessor()
     private val transitionFilterA = TransitionFilterProcessor()
@@ -2005,6 +2007,7 @@ class PlaybackService : MediaLibraryService() {
         configuredFloatOutput = shouldEnableFloatOutput()
         val exoPlayer = buildPlayer(
             spatialAudioProcessorA,
+            karaokeProcessorA,
             equalizerProcessorA,
             transitionFilterA,
             loudnessA,
@@ -2012,6 +2015,7 @@ class PlaybackService : MediaLibraryService() {
         )
         val sparePlayer = buildPlayer(
             spatialAudioProcessorB,
+            karaokeProcessorB,
             equalizerProcessorB,
             transitionFilterB,
             loudnessB,
@@ -4361,12 +4365,13 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun buildPlayer(
         spatial: SpatialAudioProcessor,
+        karaoke: KaraokeProcessor,
         equalizer: EqualizerProcessor,
         filter: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         ownsSession: Boolean,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, karaoke, equalizer, filter, loudness))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -7810,6 +7815,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun silenceSkippingRenderers(
         spatial: SpatialAudioProcessor,
+        karaoke: KaraokeProcessor,
         equalizer: EqualizerProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
@@ -7893,7 +7899,7 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, equalizer, transition, loudness)
+            val dspChain = DspChain(spatial, karaoke, equalizer, transition, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -8146,6 +8152,7 @@ class PlaybackService : MediaLibraryService() {
         spareFilter = transitionFilterB
         val newActive = buildPlayer(
             spatialAudioProcessorA,
+            karaokeProcessorA,
             equalizerProcessorA,
             transitionFilterA,
             loudnessA,
@@ -8153,6 +8160,7 @@ class PlaybackService : MediaLibraryService() {
         )
         val newSpare = buildPlayer(
             spatialAudioProcessorB,
+            karaokeProcessorB,
             equalizerProcessorB,
             transitionFilterB,
             loudnessB,
@@ -8359,6 +8367,9 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
         }
         scope.launch {
+            AppSettings.karaokeAmount.collect { applyKaraokeAmount() }
+        }
+        scope.launch {
             AppSettings.loudnessNormalization.collect {
                 setupLoudness(player?.currentMediaItem?.mediaId)
             }
@@ -8432,6 +8443,17 @@ class PlaybackService : MediaLibraryService() {
         val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
         spatialAudioProcessorA.enabled = enabled
         spatialAudioProcessorB.enabled = enabled
+    }
+
+    /**
+     * Karaoke amount pushed to both players' processors. Both stay in lockstep
+     * rather than tracking a role swap — the listener hears one mix, and which
+     * ExoPlayer instance renders it is an implementation detail.
+     */
+    private fun applyKaraokeAmount() {
+        val amount = AppSettings.karaokeAmount.value
+        karaokeProcessorA.amount = amount
+        karaokeProcessorB.amount = amount
     }
 
     /**

@@ -19,6 +19,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottieDynamicProperties
 import com.airbnb.lottie.compose.rememberLottieDynamicProperty
 import com.music.bitchord.data.settings.AppSettings
+import kotlin.math.abs
 
 /**
  * A one-shot Lottie effect laid over existing UI.
@@ -36,9 +37,13 @@ fun LottieBurst(
     tint: Color,
     modifier: Modifier = Modifier,
     speed: Float = 1f,
+    /** When set, this music-derived colour overrides [tint] so the burst
+     *  matches the current song's artwork instead of the theme. */
+    musicColor: Color? = null,
 ) {
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     if (reduceAnimation) return
+    val burstTint = musicColor ?: tint
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(rawRes))
     val animatable = rememberLottieAnimatable()
     LaunchedEffect(trigger, composition) {
@@ -53,7 +58,7 @@ fun LottieBurst(
         )
     }
     if (!animatable.isPlaying) return
-    val filter = remember(tint) { PorterDuffColorFilter(tint.toArgb(), PorterDuff.Mode.SRC_ATOP) }
+    val filter = remember(burstTint) { PorterDuffColorFilter(burstTint.toArgb(), PorterDuff.Mode.SRC_ATOP) }
     val dynamic = rememberLottieDynamicProperties(
         rememberLottieDynamicProperty(
             property = LottieProperty.COLOR_FILTER,
@@ -67,4 +72,28 @@ fun LottieBurst(
         dynamicProperties = dynamic,
         modifier = modifier,
     )
+}
+
+/** Derives a consistent, vibrant colour from a song's id so Lottie bursts
+ *  match the current music without waiting for artwork to load. The same
+ *  song always yields the same colour; different songs spread across the
+ *  hue wheel. */
+fun musicColorFromSong(videoId: String): Color {
+    var hash = 0
+    for (i in videoId.indices) hash = 31 * hash + videoId.codePointAt(i).toInt()
+    val h = (abs(hash) % 360).toFloat()
+    val s = 0.85f
+    val v = 0.95f
+    val c = v * s
+    val x = c * (1.0f - abs((h / 60.0f) % 2.0f - 1.0f))
+    val m = v - c
+    val (r, g, b) = when {
+        h < 60 -> c to x to 0f
+        h < 120 -> x to c to 0f
+        h < 180 -> 0f to c to x
+        h < 240 -> 0f to x to c
+        h < 300 -> x to 0f to c
+        else -> c to 0f to x
+    }
+    return Color(r + m, g + m, b + m)
 }

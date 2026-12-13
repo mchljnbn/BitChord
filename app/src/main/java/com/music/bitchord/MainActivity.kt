@@ -25,6 +25,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
@@ -3110,7 +3111,12 @@ private fun BitChordApp(
                         if (tabSwap || libraryShowAllSwap) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
-                            fadeIn(tween(180)) togetherWith fadeOut(tween(180))
+                            // Square-style page transitions: slide and fade
+                            // together, so pages glide into place rather than
+                            // merely dissolving. A pushed page slides up from
+                            // below; a popped page slides back down.
+                            (fadeIn(tween(220)) + slideInVertically(tween(260)) { initialHeight -> initialHeight / 10 })
+                                .togetherWith(fadeOut(tween(120)) + slideOutVertically(tween(160)) { targetHeight -> targetHeight / 10 })
                         }
                     },
                     modifier = Modifier

@@ -65,6 +65,7 @@ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBar
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.music.bitchord.ui.components.LottieBurst
+import com.music.bitchord.ui.components.musicColorFromSong
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
@@ -464,11 +465,12 @@ private fun GlassNowPlaying(
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(if (isInline) 18.dp else 20.dp),
                     )
-                    // Sparkle burst when loading starts.
+                    // Sparkle burst when loading starts — tinted to the song's own colour.
                     LottieBurst(
                         rawRes = R.raw.fx_pill_landing,
                         trigger = loadingStarts.intValue,
                         tint = contentColor.copy(alpha = 0.85f),
+                        musicColor = musicColorFromSong(song.videoId),
                         modifier = Modifier.requiredSize(56.dp),
                     )
                 }

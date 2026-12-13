@@ -1005,6 +1005,25 @@ fun SettingsScreen(
                     )
                 }
             }
+            val karaokeAmount by AppSettings.karaokeAmount.collectAsStateWithLifecycle()
+            row(stringResource(R.string.karaoke), "mic", "voice") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Karaoke,
+                        title = stringResource(R.string.karaoke),
+                        subtitle = stringResource(R.string.karaoke_subtitle),
+                        trailing = {
+                            Slider(
+                                value = karaokeAmount,
+                                onValueChange = { AppSettings.setKaraokeAmount(it) },
+                                valueRange = 0f..1f,
+                                steps = 10,
+                            )
+                        },
+                        onClick = { AppSettings.setKaraokeAmount(if (karaokeAmount > 0f) 0f else 1f) },
+                    )
+                }
+            }
             // The system panel is not listed here as well. A device with a
             // Dolby or Dirac panel has something BitChord cannot reproduce and
             // keeps its row — but one level in, at the foot of the equaliser

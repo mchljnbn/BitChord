@@ -60,6 +60,8 @@ import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.components.thumbnailBorder
+import com.music.bitchord.ui.components.LottieBurst
+import com.music.bitchord.ui.components.musicColorFromSong
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import com.music.bitchord.playback.MusicOnlyPlayback
@@ -487,7 +489,20 @@ fun MiniPlayer(
                 }
             }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
+            // The body travels with the artwork during expand: it shrinks and
+            // fades as the player opens, so the whole bar morphs into the sheet
+            // rather than the art leaving the text behind.
+            val bodyAlpha = if (dock != null) {
+                (1f - dock.openFraction()).coerceIn(0f, 1f)
+            } else 1f
+            Column(
+                Modifier
+                    .weight(1f)
+                    .graphicsLayer {
+                        alpha = bodyAlpha
+                        scaleY = 0.6f + 0.4f * bodyAlpha
+                    },
+            ) {
                 // The badge in the artist line's colour and a long line faded
                 // out at its end, as on the glass bar's mini player.
                 ExplicitSongTitle(
@@ -510,11 +525,12 @@ fun MiniPlayer(
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(SPINNER_SIZE),
                     )
-                    // Sparkle burst when loading starts.
+                    // Sparkle burst when loading starts — tinted to the song's own colour.
                     LottieBurst(
                         rawRes = R.raw.fx_pill_landing,
                         trigger = loadingStarts.intValue,
                         tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                        musicColor = musicColorFromSong(song.videoId),
                         modifier = Modifier.requiredSize(56.dp),
                     )
                 }
