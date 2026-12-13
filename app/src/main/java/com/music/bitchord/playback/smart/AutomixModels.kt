@@ -75,6 +75,10 @@ object AutomixModels {
     private val _state = MutableStateFlow<State>(State.Missing)
     val state: StateFlow<State> = _state.asStateFlow()
 
+    /** Vocal-only download state for Karaoke; it must not pull the 23 MB beat model. */
+    private val _vocalState = MutableStateFlow<State>(State.Missing)
+    val vocalState: StateFlow<State> = _vocalState.asStateFlow()
+
     private const val TAG = "AutomixModels"
 
     /** After a failed fetch, how long an analysis pass waits before trying again on its own. */
@@ -98,6 +102,7 @@ object AutomixModels {
             filesDir = context.applicationContext.filesDir
         }
         if (ALL.all(::isPresent)) _state.value = State.Ready
+        _vocalState.value = if (isPresent(VOCALS) || restoreBundledAsset(VOCALS)) State.Ready else State.Missing
         scope.launch {
             AppSettings.smartFadeEnabled.collect { on ->
                 // Switching Automix on is the user asking for it now, so a
@@ -116,8 +121,11 @@ object AutomixModels {
      */
     fun path(model: Model): String {
         val file = fileFor(model) ?: throw FileNotFoundException("AutomixModels.install was never called")
-        if (isPresent(model) || restoreBundledAsset(model)) return file.absolutePath
-        request(force = false)
+        if (isPresent(model) || restoreBundledAsset(model)) {
+            if (model === VOCALS) _vocalState.value = State.Ready
+            return file.absolutePath
+        }
+        request(force = false, models = listOf(model))
         throw FileNotFoundException("${model.fileName} has not been downloaded yet")
     }
 
@@ -170,6 +178,9 @@ object AutomixModels {
     /** Settings' Download / Retry: fetch whatever is missing now, whether or not Automix is on. */
     fun download() = request(force = true)
 
+    /** Downloads only the 9 MB vocal model used by Karaoke. */
+    fun downloadVocals() = request(force = true, models = listOf(VOCALS))
+
     /**
      * Settings' Delete: removes both models (and any half-finished download)
      * to free the space. Refused while a download is running. The caller turns
@@ -186,6 +197,7 @@ object AutomixModels {
             }
             failedAt = 0L
             _state.value = State.Missing
+            _vocalState.value = State.Missing
         }
         Log.i(TAG, "Automix models deleted")
         return true
@@ -202,37 +214,48 @@ object AutomixModels {
      */
     private fun isPresent(model: Model): Boolean = fileFor(model)?.length() == model.bytes
 
-    private fun request(force: Boolean) {
+    private fun request(force: Boolean, models: List<Model> = ALL) {
         synchronized(lock) {
             if (filesDir == null || job?.isActive == true) return
-            if (ALL.all(::isPresent)) {
-                _state.value = State.Ready
+            if (models.all(::isPresent)) {
+                if (models.contains(VOCALS)) _vocalState.value = State.Ready
+                if (ALL.all(::isPresent)) _state.value = State.Ready
                 return
             }
             if (!force && failedAt != 0L && SystemClock.elapsedRealtime() - failedAt < RETRY_AFTER_MS) return
-            job = scope.launch { fetchMissing() }
+            job = scope.launch { fetchMissing(models) }
         }
     }
 
-    private fun fetchMissing() {
-        val missing = ALL.filterNot(::isPresent)
-        val total = missing.sumOf { it.bytes }.toFloat()
+    private fun fetchMissing(requested: List<Model>) {
+        val missing = requested.filterNot(::isPresent)
+        val total = missing.sumOf { it.bytes }.toFloat().coerceAtLeast(1f)
         var done = 0L
-        _state.value = State.Downloading(0f)
+        if (requested == ALL) _state.value = State.Downloading(0f)
+        if (requested.contains(VOCALS)) _vocalState.value = State.Downloading(0f)
         try {
             for (model in missing) {
                 fetch(model) { read ->
-                    _state.value = State.Downloading(((done + read) / total).coerceIn(0f, 1f))
+                    if (requested == ALL) {
+                        _state.value = State.Downloading(((done + read) / total).coerceIn(0f, 1f))
+                    }
+                    if (model === VOCALS) {
+                        _vocalState.value = State.Downloading((read.toFloat() / model.bytes).coerceIn(0f, 1f))
+                    }
                 }
                 done += model.bytes
+                if (model === VOCALS) _vocalState.value = State.Ready
             }
             synchronized(lock) { failedAt = 0L }
-            _state.value = State.Ready
-            Log.i(TAG, "Automix models ready")
+            if (ALL.all(::isPresent)) _state.value = State.Ready
+            else if (requested == ALL) _state.value = State.Missing
+            if (requested.contains(VOCALS)) _vocalState.value = State.Ready
+            Log.i(TAG, "Requested model(s) ready: ${missing.joinToString { it.fileName }}")
         } catch (e: Exception) {
-            Log.w(TAG, "Automix model download failed", e)
+            Log.w(TAG, "Model download failed", e)
             synchronized(lock) { failedAt = SystemClock.elapsedRealtime() }
-            _state.value = State.Failed
+            if (requested == ALL) _state.value = State.Failed
+            if (requested.contains(VOCALS)) _vocalState.value = State.Failed
         }
     }
 

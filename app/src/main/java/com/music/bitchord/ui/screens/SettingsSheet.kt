@@ -237,6 +237,7 @@ fun SettingsScreen(
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
+    val vocalModelState by AutomixModels.vocalState.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
@@ -1034,12 +1035,33 @@ fun SettingsScreen(
                         trailing = {
                             androidx.compose.material3.Switch(
                                 checked = karaokeAiEnabled,
-                                onCheckedChange = AppSettings::setKaraokeAiEnabled,
+                                onCheckedChange = { enabled ->
+                                    AppSettings.setKaraokeAiEnabled(enabled)
+                                    if (enabled && vocalModelState != AutomixModels.State.Ready) {
+                                        AutomixModels.downloadVocals()
+                                    }
+                                },
                             )
                         },
                         onClick = { AppSettings.setKaraokeAiEnabled(!karaokeAiEnabled) },
                     )
                 }
+            }
+            row("AI vocal model", "karaoke", "vocal", "download", "open-unmix") {
+                val modelReady = vocalModelState == AutomixModels.State.Ready
+                val modelSubtitle = when (val model = vocalModelState) {
+                    AutomixModels.State.Ready -> "On-device Open-Unmix model ready"
+                    AutomixModels.State.Missing -> "Download vocal model (9 MB) — required for AI separation"
+                    AutomixModels.State.Failed -> "Download failed — tap to retry"
+                    is AutomixModels.State.Downloading ->
+                        "Downloading vocal model… " + (model.fraction * 100).toInt() + "%"
+                }
+                SettingsRow(
+                    icon = if (modelReady) SfIcons.Downloaded else SfIcons.Download,
+                    title = "AI vocal model",
+                    subtitle = modelSubtitle,
+                    onClick = { if (!modelReady) AutomixModels.downloadVocals() },
+                )
             }
             // The system panel is not listed here as well. A device with a
             // Dolby or Dirac panel has something BitChord cannot reproduce and
