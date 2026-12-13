@@ -34,6 +34,19 @@ class KaraokeProcessor : BaseAudioProcessor() {
     /** 0f = off, 1f = maximum vocal reduction. */
     @Volatile var amount: Float = 0f
 
+    @Volatile var aiEnabled: Boolean = false
+        set(value) {
+            field = value
+            if (!value) aiPipeline?.reset()
+        }
+
+    @Volatile var aiPipeline: KaraokeAiPipeline? = null
+        private set
+
+    fun installAiPipeline(modelPath: () -> String) {
+        if (aiPipeline == null) aiPipeline = KaraokeAiPipeline(modelPath)
+    }
+
     private var sampleRate: Int = 0
     private var channelCount: Int = 0
 
@@ -41,6 +54,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
     fun configure(sampleRate: Int, channelCount: Int) {
         this.sampleRate = sampleRate
         this.channelCount = channelCount
+        aiPipeline?.configure(sampleRate)
     }
 
     override fun isActive(): Boolean = channelCount == 2 && sampleRate > 0 && amount > 0f
@@ -52,7 +66,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
      * removed. At amount = 0f the input passes through unchanged.
      */
     fun process(block: AudioBlock) {
-        if (amount <= 0f || block.frameCount == 0) return
+        if (aiEnabled || amount <= 0f || block.frameCount == 0) return
         if (block.channelCount != 2) return // Karaoke only applies to stereo
 
         val totalSamples = block.frameCount * 2
@@ -91,6 +105,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
     }
 
     override fun onReset() {
+        aiPipeline?.reset()
         channelCount = 0
         sampleRate = 0
     }

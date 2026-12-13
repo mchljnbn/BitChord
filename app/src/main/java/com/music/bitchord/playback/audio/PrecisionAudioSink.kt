@@ -105,6 +105,8 @@ class PrecisionAudioSink(
 
     private var outputByteBuffer: ByteBuffer = ByteBuffer.allocateDirect(0).order(ByteOrder.nativeOrder())
 
+    private var karaokeAiOutput: KaraokeAiPipeline.OutputWindow? = null
+
     private var pendingPresentationTimeUs: Long = C.TIME_UNSET
     private var pendingAccessUnitCount: Int = 0
 
@@ -323,6 +325,13 @@ class PrecisionAudioSink(
         if (outArm != null && loopGenerating) return generateLoop(outArm, outEncoding)
         val inArm = port.inArm
 
+        // AI Karaoke buffers model windows off-thread and returns separated PCM here.
+        if (dspChain.karaoke.aiEnabled && outArm == null && inArm == null) {
+            return handleKaraokeAiBuffer(
+                inputBuffer, presentationTimeUs, inEncoding, outEncoding, bytesPerFrame,
+            )
+        }
+
         // 1. Drain pending output from previous cycle if delegate had backpressure
         if (outputByteBuffer.hasRemaining()) {
             val consumed = delegate.handleBuffer(
@@ -464,6 +473,103 @@ class PrecisionAudioSink(
         }
 
         return !inputBuffer.hasRemaining() && !outputByteBuffer.hasRemaining()
+    }
+
+    /**
+     * AI Karaoke's delayed path. Decoder blocks are copied into a bounded
+     * model-window queue; ONNX runs on KaraokeAiPipeline's worker, never here.
+     */
+    private fun handleKaraokeAiBuffer(
+        inputBuffer: ByteBuffer,
+        presentationTimeUs: Long,
+        inEncoding: PcmEncoding,
+        outEncoding: PcmEncoding,
+        bytesPerFrame: Int,
+    ): Boolean {
+        if (!drainKaraokeAiOutput(outEncoding)) return false
+
+        if (presentationTimeUs != timestampedInputTimeUs) {
+            timestampedInputTimeUs = presentationTimeUs
+            framesEmittedForInput = 0L
+        }
+        val pipeline = dspChain.karaoke.aiPipeline ?: return false
+        while (inputBuffer.remaining() >= bytesPerFrame) {
+            val availableFrames = inputBuffer.remaining() / bytesPerFrame
+            val framesToRead = minOf(availableFrames, audioBlock.capacityFrames)
+            if (!pipeline.canAccept(framesToRead)) return false
+
+            val blockTimeUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
+            val decodedFrames = PcmBoundary.decode(
+                inputBuffer = inputBuffer,
+                encoding = inEncoding,
+                destinationBlock = audioBlock,
+                maxFrames = framesToRead,
+            )
+            if (decodedFrames <= 0) break
+            val accepted = pipeline.enqueue(
+                audioBlock.samples,
+                decodedFrames,
+                blockTimeUs,
+                1f - dspChain.karaoke.amount,
+            )
+            if (!accepted) return false
+            framesEmittedForInput += decodedFrames
+            if (!drainKaraokeAiOutput(outEncoding)) return false
+        }
+        if (inputBuffer.remaining() in 1 until bytesPerFrame) {
+            inputBuffer.position(inputBuffer.limit())
+        }
+        return !inputBuffer.hasRemaining()
+    }
+
+    /** Moves completed AI windows to the delegate in ordinary DSP-sized blocks. */
+    private fun drainKaraokeAiOutput(outEncoding: PcmEncoding): Boolean {
+        val pipeline = dspChain.karaoke.aiPipeline ?: return true
+        while (true) {
+            if (outputByteBuffer.hasRemaining()) {
+                val consumed = delegate.handleBuffer(
+                    outputByteBuffer,
+                    pendingPresentationTimeUs,
+                    pendingAccessUnitCount,
+                )
+                if (!consumed || outputByteBuffer.hasRemaining()) return false
+            }
+
+            var current = karaokeAiOutput
+            if (current == null) {
+                current = pipeline.poll() ?: return true
+                karaokeAiOutput = current
+            }
+            val remaining = current.left.size - current.offsetFrames
+            if (remaining <= 0) {
+                karaokeAiOutput = null
+                continue
+            }
+
+            val frames = minOf(remaining, audioBlock.capacityFrames)
+            audioBlock.reset(frames)
+            for (i in 0 until frames) {
+                val source = current.offsetFrames + i
+                audioBlock.samples[i * 2] = current.left[source]
+                audioBlock.samples[i * 2 + 1] = current.right[source]
+            }
+            dspChain.process(audioBlock)
+            outputByteBuffer.clear()
+            PcmBoundary.encode(
+                sourceBlock = audioBlock,
+                encoding = outEncoding,
+                outputBuffer = outputByteBuffer,
+                dither = outEncoding == PcmEncoding.PCM_16BIT,
+            )
+            outputByteBuffer.flip()
+            pendingPresentationTimeUs = current.presentationTimeUs +
+                Util.sampleCountToDurationUs(current.offsetFrames.toLong(), configuredSampleRate)
+            pendingAccessUnitCount = 0
+            processedEndUs = pendingPresentationTimeUs +
+                Util.sampleCountToDurationUs(frames.toLong(), configuredSampleRate)
+            current.offsetFrames += frames
+            if (current.offsetFrames >= current.left.size) karaokeAiOutput = null
+        }
     }
 
     /** [presentationTimeUs] moved on by [frames], or left alone when the rate is unknown. */
@@ -664,6 +770,8 @@ class PrecisionAudioSink(
         outputByteBuffer.clear()
         outputByteBuffer.flip()
         audioBlock.clear()
+        karaokeAiOutput = null
+        dspChain.karaoke.aiPipeline?.reset()
         pendingPresentationTimeUs = C.TIME_UNSET
         pendingAccessUnitCount = 0
         timestampedInputTimeUs = C.TIME_UNSET
@@ -728,6 +836,15 @@ class PrecisionAudioSink(
     }
 
     override fun playToEndOfStream() {
+        if (isPrecisionActive && dspChain.karaoke.aiEnabled) {
+            val pipeline = dspChain.karaoke.aiPipeline
+            pipeline?.finish()
+            // EOF is the one point where waiting is safe: all remaining audio must
+            // be emitted before the sink can report ended.
+            pipeline?.awaitIdle()
+            val encoding = targetOutputEncoding
+            if (encoding != null) drainKaraokeAiOutput(encoding)
+        }
         if (isPrecisionActive && outputByteBuffer.hasRemaining()) {
             delegate.handleBuffer(outputByteBuffer, pendingPresentationTimeUs, pendingAccessUnitCount)
         }
@@ -735,14 +852,16 @@ class PrecisionAudioSink(
     }
 
     override fun isEnded(): Boolean {
-        if (isPrecisionActive && outputByteBuffer.hasRemaining()) {
+        if (isPrecisionActive && (outputByteBuffer.hasRemaining() || karaokeAiOutput != null ||
+                (dspChain.karaoke.aiEnabled && dspChain.karaoke.aiPipeline?.hasPending() == true))) {
             return false
         }
         return delegate.isEnded()
     }
 
     override fun hasPendingData(): Boolean {
-        if (isPrecisionActive && outputByteBuffer.hasRemaining()) {
+        if (isPrecisionActive && (outputByteBuffer.hasRemaining() || karaokeAiOutput != null ||
+                (dspChain.karaoke.aiEnabled && dspChain.karaoke.aiPipeline?.hasPending() == true))) {
             return true
         }
         return delegate.hasPendingData()

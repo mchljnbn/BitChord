@@ -5035,15 +5035,14 @@ private fun BitChordApp(
                 }
                 // The Lyrics tab's Karaoke control. Handed down as State, not read here, so
                 // moving the level slider recomposes the control and nothing around it.
-                // basicMode is true for as long as the only engine is centre-channel
-                // reduction; an AI engine would set it false.
+                // The playback sink now uses buffered Open-Unmix separation.
                 val karaokeEnabledState = AppSettings.karaokeEnabled.collectAsStateWithLifecycle()
                 val karaokeLevelState = AppSettings.karaokeVocalLevel.collectAsStateWithLifecycle()
                 val karaokeControl = remember {
                     KaraokeControl(
                         enabled = karaokeEnabledState,
                         vocalLevel = karaokeLevelState,
-                        basicMode = true,
+                        basicMode = false,
                         onToggle = { AppSettings.setKaraokeEnabled(!AppSettings.karaokeEnabled.value) },
                         onVocalLevelChange = { AppSettings.setKaraokeVocalLevel(it) },
                     )

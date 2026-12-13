@@ -84,6 +84,7 @@ import com.music.bitchord.playback.cast.RemoteSpeaker
 import com.music.bitchord.playback.cast.Speakers
 import com.music.bitchord.playback.cast.CastStream
 import com.music.bitchord.playback.audio.PrecisionAudioSink
+import com.music.bitchord.playback.smart.AutomixModels
 import com.music.bitchord.playback.dsd.DsdExtractorsFactory
 import com.music.bitchord.playback.audio.DirectAudioProbe
 import com.music.bitchord.playback.audio.OutputNegotiator
@@ -1524,6 +1525,9 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        AutomixModels.install(this)
+        karaokeProcessorA.installAiPipeline { AutomixModels.path(AutomixModels.VOCALS) }
+        karaokeProcessorB.installAiPipeline { AutomixModels.path(AutomixModels.VOCALS) }
 
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
@@ -8454,6 +8458,8 @@ class PlaybackService : MediaLibraryService() {
         val amount = AppSettings.karaokeAmount.value
         karaokeProcessorA.amount = amount
         karaokeProcessorB.amount = amount
+        karaokeProcessorA.aiEnabled = amount > 0f
+        karaokeProcessorB.aiEnabled = amount > 0f
     }
 
     /**
