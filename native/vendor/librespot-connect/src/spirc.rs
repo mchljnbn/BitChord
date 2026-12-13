@@ -81,6 +81,12 @@ struct SpircTask {
     /// Latest cluster, including the initial device registration response.
     cluster: std::sync::Arc<std::sync::Mutex<Option<Cluster>>>,
     connect_established: bool,
+    /// LOCAL PATCH: this device has made itself active and the account has not
+    /// been told yet; see [`SpircTask::handle_cluster_update`].
+    announcing_activation: bool,
+    /// LOCAL PATCH: until when [`Self::announcing_activation`] holds against a
+    /// cluster that names another device; see [`SpircTask::announce_activation`].
+    announcing_until: Option<tokio::time::Instant>,
 
     play_request_id: Option<u64>,
     play_status: SpircPlayStatus,
@@ -154,6 +160,10 @@ enum SpircCommand {
 }
 
 const CONTEXT_FETCH_THRESHOLD: usize = 2;
+
+/// LOCAL PATCH: how long an activation holds against a cluster that still
+/// names the device that had the playback; see `SpircTask::announce_activation`.
+const ANNOUNCE_HOLD: std::time::Duration = std::time::Duration::from_secs(8);
 
 // delay to update volume after a certain amount of time, instead on each update request
 const VOLUME_UPDATE_DELAY: Duration = Duration::from_millis(500);
@@ -315,6 +325,8 @@ impl Spirc {
 
             connect_state,
             connect_established: false,
+            announcing_activation: false,
+            announcing_until: None,
 
             play_request_id: None,
             play_status: SpircPlayStatus::Stopped,
@@ -866,9 +878,24 @@ impl SpircTask {
             SpircCommand::Activate if !self.connect_state.is_active() => {
                 trace!("Received SpircCommand::{cmd:?}");
                 self.handle_activate();
+                // Announced with whatever follows it, usually a load; until
+                // then the account still names the device that had playback.
+                self.announce_activation();
                 return self.notify().await;
             }
-            SpircCommand::Transfer(..) | SpircCommand::Activate => {
+            // LOCAL PATCH: active by its own reckoning is not active by the
+            // account's. Another device (Soloist, beside it in the app) may
+            // have taken the playback meanwhile without this one hearing yet;
+            // the app asks to play here on purpose, so the activation is
+            // announced again, as a fresh one is. Ignored, the account still
+            // named the other device, which moved on a song later and took
+            // the playback back from under the song just loaded here.
+            SpircCommand::Activate => {
+                debug!("SpircCommand::Activate while already active: announced again");
+                self.announce_activation();
+                self.update_state = true;
+            }
+            SpircCommand::Transfer(..) => {
                 warn!("SpircCommand::{cmd:?} will be ignored while already active")
             }
             SpircCommand::PushState => {
@@ -1217,7 +1244,20 @@ impl SpircTask {
             }
             let became_inactive = self.connect_state.is_active()
                 && cluster.active_device_id != self.session.device_id();
-            if became_inactive {
+            // LOCAL PATCH: the account names this device now: announced.
+            if cluster.active_device_id == self.session.device_id() {
+                self.announcing_activation = false;
+                self.announcing_until = None;
+            }
+            let announcing = self.announcing_activation
+                && self.announcing_until.is_some_and(|until| tokio::time::Instant::now() < until);
+            if became_inactive && announcing {
+                debug!(
+                    "cluster still names <{}>, this device's activation is not sent yet",
+                    cluster.active_device_id
+                );
+                self.update_state = true;
+            } else if became_inactive {
                 info!("device became inactive");
                 self.handle_disconnect().await?;
                 self.handle_stop();
@@ -2144,6 +2184,13 @@ impl SpircTask {
             .send_state(&self.session)
             .await
             .map(|_| ())
+    }
+
+    /// LOCAL PATCH: an activation announced, held against the account's word
+    /// for the device that had the playback for [`ANNOUNCE_HOLD`].
+    fn announce_activation(&mut self) {
+        self.announcing_activation = true;
+        self.announcing_until = Some(tokio::time::Instant::now() + ANNOUNCE_HOLD);
     }
 
     fn set_volume(&mut self, volume: u16) {

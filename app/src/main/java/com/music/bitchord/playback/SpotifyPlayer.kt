@@ -416,6 +416,11 @@ internal class SpotifyPlayer(
             playWhenReady = false
             queueLoaded = false
             SoloistEngine.pause()
+        } else if (from <= currentIndex) {
+            // What played and what plays are Soloist's. A removal reaching
+            // them is the player being emptied as it is let go, not an edit;
+            // sent on, it emptied Soloist's queue and left its device
+            // refusing plays. See Square's SoloistPlayer.
         } else {
             scheduleRemoteQueueSync()
         }

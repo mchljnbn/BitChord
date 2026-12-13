@@ -39,6 +39,7 @@ import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyTopPicks
 import com.music.bitchord.data.spotify.SpotifyUiAdapter
 import com.music.bitchord.data.spotify.SpotifyWebApi
+import dev.lelonio.square.nativecore.NativeBridge
 import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
@@ -1615,6 +1616,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .toMutableList()
                     val target = reordered.map { it.videoId }
                         .filter { it.startsWith(SPOTIFY_TRACK_PREFIX) }
+                    val playlistUri = "spotify:playlist:${playlist.spotifyId()}"
                     var index = 0
                     while (index < target.size && index < current.size) {
                         if (current[index] == target[index]) {
@@ -1623,11 +1625,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         val from = current.indexOf(target[index])
                         if (from < 0) error("Track is no longer in this playlist")
-                        SpotifyWebApi.reorderPlaylistItems(
-                            id = playlist.spotifyId(),
-                            rangeStart = from,
-                            insertBefore = index,
-                        )
+                        // Through the playlist service, as Spotify's own apps
+                        // reorder: the Web API shares its quota with everything
+                        // else this app asks of it. Falls back when the control
+                        // session is not up (nothing playing yet this run).
+                        val moved = withContext(Dispatchers.IO) {
+                            runCatching {
+                                NativeBridge.moveInPlaylist(playlistUri, current[from], from, index)
+                            }.isSuccess
+                        }
+                        if (!moved) {
+                            SpotifyWebApi.reorderPlaylistItems(
+                                id = playlist.spotifyId(),
+                                rangeStart = from,
+                                insertBefore = index,
+                            )
+                        }
                         current.add(index, current.removeAt(from))
                         index += 1
                     }

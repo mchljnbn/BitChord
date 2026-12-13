@@ -1101,11 +1101,14 @@ static NORMALISATION: AtomicBool = AtomicBool::new(true);
 static PREGAIN_CENTI_DB: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(500);
 
 /// Loudness normalisation on or off, and how many decibels over Spotify's
-/// target it brings songs to. What the next player is built with: fixed for
-/// a player's life, like the crossfade, so a change while one runs is heard
-/// once the caller has it built again (see [`set_quality`]).
+/// target it brings songs to. Heard at once, by the player running now: the
+/// vendored player reads both for every packet (see its `NORMALISATION_ON`).
 pub fn set_normalisation(on: bool, pregain_db: f64) -> EngineResult<()> {
     let centi = (pregain_db * 100.0).round() as i32;
+    // Heard at once, by the player running now: see the vendored player's
+    // NORMALISATION_ON.
+    librespot_playback::player::NORMALISATION_ON.store(on, Ordering::SeqCst);
+    librespot_playback::player::NORMALISATION_PREGAIN_CENTI_DB.store(centi, Ordering::SeqCst);
     let was_on = NORMALISATION.swap(on, Ordering::SeqCst);
     let was_centi = PREGAIN_CENTI_DB.swap(centi, Ordering::SeqCst);
     if was_on == on && was_centi == centi {
