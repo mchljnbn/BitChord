@@ -37,7 +37,7 @@ class KaraokeProcessor : BaseAudioProcessor() {
     @Volatile var aiEnabled: Boolean = false
         set(value) {
             field = value
-            if (!value) aiPipeline?.reset()
+            if (!value) aiPipeline?.finish()
         }
 
     @Volatile var aiPipeline: KaraokeAiPipeline? = null

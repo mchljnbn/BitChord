@@ -32,6 +32,7 @@ internal class KaraokeAiPipeline(
         val presentationTimeUs: Long,
         val vocalLevel: Float,
         val generation: Long,
+        val sampleRate: Int,
     )
 
     private val tracker = VocalTracker(modelPath, inferenceThreads)
@@ -107,6 +108,7 @@ internal class KaraokeAiPipeline(
             presentationTimeUs = windowStartUs,
             vocalLevel = windowLevel,
             generation = generation,
+            sampleRate = sampleRate,
         )
         writeLeft = FloatArray(windowFrames)
         writeRight = FloatArray(windowFrames)
@@ -117,7 +119,7 @@ internal class KaraokeAiPipeline(
                 tracker.separate(
                     input.left,
                     input.right,
-                    sampleRate.toDouble(),
+                    input.sampleRate.toDouble(),
                     input.vocalLevel,
                 )
             }.getOrNull()
@@ -128,8 +130,8 @@ internal class KaraokeAiPipeline(
             )
             if (input.generation == generation) {
                 ready.offer(OutputWindow(left, right, input.presentationTimeUs))
+                inFlight.decrementAndGet()
             }
-            inFlight.decrementAndGet()
         }
     }
 
@@ -138,12 +140,12 @@ internal class KaraokeAiPipeline(
         if (writeFrames <= 0) return
         val left = writeLeft.copyOf(writeFrames)
         val right = writeRight.copyOf(writeFrames)
-        val input = InputWindow(left, right, windowStartUs, windowLevel, generation)
+        val input = InputWindow(left, right, windowStartUs, windowLevel, generation, sampleRate)
         writeFrames = 0
         inFlight.incrementAndGet()
         executor.execute {
             val output = runCatching {
-                tracker.separate(input.left, input.right, sampleRate.toDouble(), input.vocalLevel)
+                tracker.separate(input.left, input.right, input.sampleRate.toDouble(), input.vocalLevel)
             }.getOrNull()
             val (outLeft, outRight) = output ?: fallbackCenterReduction(
                 input.left,
@@ -152,19 +154,20 @@ internal class KaraokeAiPipeline(
             )
             if (input.generation == generation) {
                 ready.offer(OutputWindow(outLeft, outRight, input.presentationTimeUs))
+                inFlight.decrementAndGet()
             }
-            inFlight.decrementAndGet()
         }
     }
 
     fun poll(): OutputWindow? = ready.poll()
 
-    fun hasPending(): Boolean = inFlight.get() > 0 || ready.isNotEmpty()
+    fun hasPending(): Boolean = synchronized(lock) {
+        inFlight.get() > 0 || ready.isNotEmpty() || writeFrames > 0
+    }
 
-    fun awaitIdle() {
-        while (hasPending()) {
-            Thread.sleep(5)
-        }
+    /** Waits only for inference; queued output is drained by the sink afterwards. */
+    fun awaitWorker() {
+        while (inFlight.get() > 0) Thread.sleep(5)
     }
 
     fun reset() = synchronized(lock) { resetLocked() }

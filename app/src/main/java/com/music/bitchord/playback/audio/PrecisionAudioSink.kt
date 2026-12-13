@@ -326,7 +326,9 @@ class PrecisionAudioSink(
         val inArm = port.inArm
 
         // AI Karaoke buffers model windows off-thread and returns separated PCM here.
-        if (dspChain.karaoke.aiEnabled && outArm == null && inArm == null) {
+        if ((dspChain.karaoke.aiEnabled || dspChain.karaoke.aiPipeline?.hasPending() == true) &&
+            outArm == null && inArm == null
+        ) {
             return handleKaraokeAiBuffer(
                 inputBuffer, presentationTimeUs, inEncoding, outEncoding, bytesPerFrame,
             )
@@ -836,12 +838,12 @@ class PrecisionAudioSink(
     }
 
     override fun playToEndOfStream() {
-        if (isPrecisionActive && dspChain.karaoke.aiEnabled) {
+        if (isPrecisionActive && (dspChain.karaoke.aiEnabled || dspChain.karaoke.aiPipeline?.hasPending() == true)) {
             val pipeline = dspChain.karaoke.aiPipeline
             pipeline?.finish()
             // EOF is the one point where waiting is safe: all remaining audio must
             // be emitted before the sink can report ended.
-            pipeline?.awaitIdle()
+            pipeline?.awaitWorker()
             val encoding = targetOutputEncoding
             if (encoding != null) drainKaraokeAiOutput(encoding)
         }
