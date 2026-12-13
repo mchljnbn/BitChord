@@ -34,7 +34,7 @@ import kotlin.math.min
  *   from https://github.com/k2-fsa/sherpa-onnx/releases/tag/source-separation-models
  *   (Deezer Spleeter 2-stems, MIT licence; ONNX export Apache-2.0)
  */
-class KaraokeProcessorAI : FloatAudioProcessor() {
+class KaraokeProcessorAI : FloatAudioProcessor {
 
     /** 0f = off, 1f = maximum vocal reduction (pure accompaniment). */
     @Volatile var amount: Float = 0f
@@ -58,7 +58,6 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
 
     /** Input/output chunk size in samples (per channel). Spleeter works on
      * ~1-second chunks; we use 44100 samples = 1 second at 44.1 kHz. */
-    private const val CHUNK_SAMPLES = 44100
 
     /** Circular buffers for chunked inference. */
     private val inputBuffer = FloatArray(CHUNK_SAMPLES * 2)
@@ -78,22 +77,23 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
     @Volatile private var inferenceRunning = false
 
     /** Whether the model is loaded and ready. */
-    @Volatile private var modelReady = false
+    @Volatile var modelReady: Boolean = false
+        private set
 
     /** Configure the processor for [sampleRate] and [channelCount]. */
-    fun configure(sampleRate: Int, channelCount: Int) {
+    override fun configure(sampleRate: Int, channelCount: Int) {
         this.sampleRate = sampleRate
         this.channelCount = channelCount
     }
 
-    override fun isActive(): Boolean = enabled && channelCount == 2 && sampleRate > 0 && modelReady
+    private fun isActive(): Boolean = enabled && channelCount == 2 && sampleRate > 0 && modelReady
 
     /** Process one audio block in-place on the real-time thread. */
-    fun process(block: AudioBlock) {
+    override fun process(block: AudioBlock) {
         if (!isActive() || block.frameCount == 0) return
         if (block.channelCount != 2) return
 
-        bufferLock.synchronized {
+        synchronized(bufferLock) {
             val total = block.frameCount * 2
             var idx = 0
             while (idx < total) {
@@ -151,7 +151,7 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
         val accInputName = as.inputNames.first()
 
         while (inferenceRunning) {
-            bufferLock.synchronized {
+            synchronized(bufferLock) {
                 if (inputFilled < CHUNK_SAMPLES * 2) {
                     inferenceRunning = false
                     return
@@ -170,14 +170,14 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
                 val vocalTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunk), vocalShape)
                 val vocalOutput = vs.run(mapOf(inputName to vocalTensor))
                 vocalTensor.close()
-                val vocalData = (vocalOutput.values.first().value as Array<FloatArray>)[0]
-                vocalOutput.values.first().close()
+                val vocalData = (vocalOutput.get(0).value.value as Array<FloatArray>)[0]
+                vocalOutput.close()
 
                 val accTensor = OnnxTensor.createTensor(env, FloatBuffer.wrap(chunk), vocalShape)
                 val accOutput = as.run(mapOf(accInputName to accTensor))
                 accTensor.close()
-                val accData = (accOutput.values.first().value as Array<FloatArray>)[0]
-                accOutput.values.first().close()
+                val accData = (accOutput.get(0).value.value as Array<FloatArray>)[0]
+                accOutput.close()
 
                 var outIdx = 0
                 while (outIdx < CHUNK_SAMPLES * 2) {
@@ -221,7 +221,7 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
         accompanimentSession?.close()
         accompanimentSession = null
         modelReady = false
-        bufferLock.synchronized {
+        synchronized(bufferLock) {
             inputRead = 0
             inputWrite = 0
             inputFilled = 0
@@ -232,7 +232,7 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
     }
 
     override fun flush() {
-        bufferLock.synchronized {
+        synchronized(bufferLock) {
             inputRead = 0
             inputWrite = 0
             inputFilled = 0
@@ -250,5 +250,6 @@ class KaraokeProcessorAI : FloatAudioProcessor() {
 
     private companion object {
         private const val TAG = "KaraokeProcessorAI"
+        private const val CHUNK_SAMPLES = 44100
     }
 }

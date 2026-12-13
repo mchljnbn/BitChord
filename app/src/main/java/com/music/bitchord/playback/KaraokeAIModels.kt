@@ -196,20 +196,16 @@ object KaraokeAIModels {
             BufferedInputStream(fis).use { bis ->
                 BZip2CompressorInputStream(bis).use { bzis ->
                     TarArchiveInputStream(bzis).use { tar ->
-                        var entry: TarArchiveEntry?
-                        while { entry = tar.nextTarEntry } != null {
+                        while (true) {
+                            val entry: TarArchiveEntry = tar.nextTarEntry ?: break
                             if (entry.isDirectory) continue
-                            val name = entry.name
                             val outFile = when {
-                                name.endsWith("vocals.fp16.onnx") -> vocals
-                                name.endsWith("accompaniment.fp16.onnx") -> acc
+                                entry.name.endsWith("vocals.fp16.onnx") -> vocals
+                                entry.name.endsWith("accompaniment.fp16.onnx") -> acc
                                 else -> continue
                             }
-                            tar.entry.outputStream?.let { entryOutput ->
-                                outFile.outputStream().use { fileOutput ->
-                                    tar.copy(entryOutput, fileOutput)
-                                }
-                            }
+                            // Write only to the two known destinations, never an archive path.
+                            outFile.outputStream().use { output -> tar.copyTo(output) }
                         }
                     }
                 }
