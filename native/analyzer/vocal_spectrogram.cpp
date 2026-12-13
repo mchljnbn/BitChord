@@ -22,6 +22,7 @@
 
 #include "vocal_spectrogram.h"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <vector>
