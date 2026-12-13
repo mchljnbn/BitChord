@@ -4,7 +4,6 @@ import android.util.Log
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.playback.EqualizerProcessor
 import com.music.bitchord.playback.KaraokeProcessor
-import com.music.bitchord.playback.KaraokeProcessorAI
 import com.music.bitchord.playback.LoudnessProcessor
 import com.music.bitchord.playback.SpatialAudioProcessor
 import com.music.bitchord.playback.TransitionFilterProcessor
@@ -36,7 +35,6 @@ import com.music.bitchord.playback.TransitionFilterProcessor
 class DspChain(
     val spatial: SpatialAudioProcessor = SpatialAudioProcessor(),
     val karaoke: KaraokeProcessor = KaraokeProcessor(),
-    val karaokeAI: KaraokeProcessorAI = KaraokeProcessorAI(),
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
@@ -49,7 +47,6 @@ class DspChain(
         this.currentSampleRate = sampleRate
         spatial.configure(sampleRate, channelCount)
         karaoke.configure(sampleRate, channelCount)
-        karaokeAI.configure(sampleRate, channelCount)
         equalizer.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
@@ -72,13 +69,12 @@ class DspChain(
                     val sr = currentSampleRate
                     val spatialOn = spatial.enabled
                     val karaokeOn = karaoke.amount > 0f
-                    val karaokeAIOn = karaokeAI.enabled && karaokeAI.modelReady
                     val eqOn = equalizer.isEnabled
                     val transitionOn = transition.isFiltering
                     Log.d(
                         TAG,
                         "process() #$count frames=$frames sr=$sr " +
-                            "spatial=$spatialOn karaoke=$karaokeOn karaokeAI=$karaokeAIOn eq=$eqOn transition=$transitionOn",
+                            "spatial=$spatialOn karaoke=$karaokeOn eq=$eqOn transition=$transitionOn",
                     )
                 } catch (_: Throwable) {
                 }
@@ -87,7 +83,6 @@ class DspChain(
 
         spatial.process(block)
         karaoke.process(block)
-        karaokeAI.process(block)
         equalizer.process(block)
         transition.process(block)
         // The equaliser leaves its overs in place for the stages after it to
@@ -98,7 +93,6 @@ class DspChain(
             equalizerShaping = equalizer.isShaping,
             spatialEnabled = spatial.enabled,
             karaokeEngaged = karaoke.amount > 0f,
-            karaokeAIEngaged = karaokeAI.enabled && karaokeAI.modelReady,
             transitionFiltering = transition.isFiltering,
             echoEngaged = transition.isEchoing,
         )
@@ -110,7 +104,6 @@ class DspChain(
     override fun flush() {
         spatial.flush()
         karaoke.flush()
-        karaokeAI.flush()
         equalizer.flush()
         transition.flush()
         loudness.flush()
@@ -120,7 +113,6 @@ class DspChain(
         processCounter = 0L
         spatial.reset()
         karaoke.reset()
-        karaokeAI.reset()
         equalizer.reset()
         transition.reset()
         loudness.reset()
@@ -136,7 +128,6 @@ internal fun dspNeedsLimiter(
     equalizerShaping: Boolean,
     spatialEnabled: Boolean,
     karaokeEngaged: Boolean,
-    karaokeAIEngaged: Boolean,
     transitionFiltering: Boolean,
     echoEngaged: Boolean,
-): Boolean = equalizerShaping || spatialEnabled || karaokeEngaged || karaokeAIEngaged || transitionFiltering || echoEngaged
+): Boolean = equalizerShaping || spatialEnabled || karaokeEngaged || transitionFiltering || echoEngaged

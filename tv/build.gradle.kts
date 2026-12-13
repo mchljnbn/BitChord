@@ -429,9 +429,6 @@ dependencies {
     // ---- Motion effects: Lottie overlays (shared app sources use them) ----
     implementation("com.airbnb.android:lottie-compose:6.6.7")
 
-    // ---- Tar.bz2 extraction for the shared Karaoke AI model manager ----
-    implementation("org.apache.commons:commons-compress:1.27.1")
-
     // ---- Frosted glass / progressive blur (Telegram-style bars) ----
     implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("dev.chrisbanes.haze:haze-materials:1.3.1")

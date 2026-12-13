@@ -478,11 +478,6 @@ dependencies {
     // Effects only, drawn over the existing UI; see ui/components/LottieFx.kt.
     implementation("com.airbnb.android:lottie-compose:6.6.7")
 
-    // ---- Tar.bz2 extraction for the Karaoke AI model tarball ----
-    // Apache Commons Compress, Apache-2.0. Used to unpack the Spleeter 2-stems
-    // FP16 ONNX tarball downloaded from sherpa-onnx releases.
-    implementation("org.apache.commons:commons-compress:1.27.1")
-
     // ---- Frosted glass / progressive blur (Telegram-style bars) ----
     implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("dev.chrisbanes.haze:haze-materials:1.3.1")

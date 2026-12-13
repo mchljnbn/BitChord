@@ -764,8 +764,6 @@ class PlaybackService : MediaLibraryService() {
     private val spatialAudioProcessorB = SpatialAudioProcessor()
     private val karaokeProcessorA = KaraokeProcessor()
     private val karaokeProcessorB = KaraokeProcessor()
-    private val karaokeAIProcessorA = KaraokeProcessorAI()
-    private val karaokeAIProcessorB = KaraokeProcessorAI()
     private val equalizerProcessorA = EqualizerProcessor()
     private val equalizerProcessorB = EqualizerProcessor()
     private val transitionFilterA = TransitionFilterProcessor()
@@ -1545,10 +1543,6 @@ class PlaybackService : MediaLibraryService() {
         measuredBitrateCache.clear()
         QualityUpgrade.forgetLastSession()
 
-        // Karaoke AI's Spleeter model is downloaded lazily on first use; install
-        // the download manager so it is ready when the listener switches AI on.
-        KaraokeAIModels.install(this)
-
         setMediaNotificationProvider(
             DefaultMediaNotificationProvider.Builder(this)
                 .setChannelId(CHANNEL_ID)
@@ -2014,7 +2008,6 @@ class PlaybackService : MediaLibraryService() {
         val exoPlayer = buildPlayer(
             spatialAudioProcessorA,
             karaokeProcessorA,
-            karaokeAIProcessorA,
             equalizerProcessorA,
             transitionFilterA,
             loudnessA,
@@ -2023,7 +2016,6 @@ class PlaybackService : MediaLibraryService() {
         val sparePlayer = buildPlayer(
             spatialAudioProcessorB,
             karaokeProcessorB,
-            karaokeAIProcessorB,
             equalizerProcessorB,
             transitionFilterB,
             loudnessB,
@@ -4374,13 +4366,12 @@ class PlaybackService : MediaLibraryService() {
     private fun buildPlayer(
         spatial: SpatialAudioProcessor,
         karaoke: KaraokeProcessor,
-        karaokeAI: KaraokeProcessorAI,
         equalizer: EqualizerProcessor,
         filter: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
         ownsSession: Boolean,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, karaoke, karaokeAI, equalizer, filter, loudness))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, karaoke, equalizer, filter, loudness))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -7825,7 +7816,6 @@ class PlaybackService : MediaLibraryService() {
     private fun silenceSkippingRenderers(
         spatial: SpatialAudioProcessor,
         karaoke: KaraokeProcessor,
-        karaokeAI: KaraokeProcessorAI,
         equalizer: EqualizerProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
@@ -7909,7 +7899,7 @@ class PlaybackService : MediaLibraryService() {
             // them for the same reason: it belongs to the listener and
             // the whole session, while the transition filter belongs to
             // one handoff and has to have the last word on it.
-            val dspChain = DspChain(spatial, karaoke, karaokeAI, equalizer, transition, loudness)
+            val dspChain = DspChain(spatial, karaoke, equalizer, transition, loudness)
             val precision = PrecisionAudioSink(
                 delegate = defaultSink,
                 dspChain = dspChain,
@@ -8163,7 +8153,6 @@ class PlaybackService : MediaLibraryService() {
         val newActive = buildPlayer(
             spatialAudioProcessorA,
             karaokeProcessorA,
-            karaokeAIProcessorA,
             equalizerProcessorA,
             transitionFilterA,
             loudnessA,
@@ -8172,7 +8161,6 @@ class PlaybackService : MediaLibraryService() {
         val newSpare = buildPlayer(
             spatialAudioProcessorB,
             karaokeProcessorB,
-            karaokeAIProcessorB,
             equalizerProcessorB,
             transitionFilterB,
             loudnessB,
@@ -8382,12 +8370,6 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.karaokeAmount.collect { applyKaraokeAmount() }
         }
         scope.launch {
-            AppSettings.karaokeAIEnabled.collect { applyKaraokeAIEnabled() }
-        }
-        scope.launch {
-            AppSettings.karaokeVocalLevel.collect { applyKaraokeVocalLevel() }
-        }
-        scope.launch {
             AppSettings.loudnessNormalization.collect {
                 setupLoudness(player?.currentMediaItem?.mediaId)
             }
@@ -8472,44 +8454,6 @@ class PlaybackService : MediaLibraryService() {
         val amount = AppSettings.karaokeAmount.value
         karaokeProcessorA.amount = amount
         karaokeProcessorB.amount = amount
-    }
-
-    /**
-     * Karaoke AI on/off pushed to both players' AI processors. Both stay in
-     * lockstep rather than tracking a role swap — the listener hears one mix,
-     * and which ExoPlayer instance renders it is an implementation detail.
-     */
-    private fun applyKaraokeAIEnabled() {
-        val enabled = AppSettings.karaokeAIEnabled.value
-        karaokeAIProcessorA.enabled = enabled
-        karaokeAIProcessorB.enabled = enabled
-        if (enabled) {
-            // Load the model on first switch-on; the download manager fetches it
-            // in the background if it is not already on disk.
-            KaraokeAIModels.vocalsPath()
-            KaraokeAIModels.accompanimentPath()
-            karaokeAIProcessorA.loadModel(
-                KaraokeAIModels.vocalsPath(),
-                KaraokeAIModels.accompanimentPath(),
-            )
-            karaokeAIProcessorB.loadModel(
-                KaraokeAIModels.vocalsPath(),
-                KaraokeAIModels.accompanimentPath(),
-            )
-        } else {
-            karaokeAIProcessorA.release()
-            karaokeAIProcessorB.release()
-        }
-    }
-
-    /**
-     * Karaoke AI vocal level pushed to both players' AI processors. Both stay
-     * in lockstep rather than tracking a role swap.
-     */
-    private fun applyKaraokeVocalLevel() {
-        val level = AppSettings.karaokeVocalLevel.value
-        karaokeAIProcessorA.vocalLevel = level
-        karaokeAIProcessorB.vocalLevel = level
     }
 
     /**
@@ -8969,9 +8913,6 @@ class PlaybackService : MediaLibraryService() {
         serviceLyricsJob?.cancel()
         serviceLyricsJob = null
         serviceLyrics = null
-        KaraokeAIModels.release()
-        karaokeAIProcessorA.release()
-        karaokeAIProcessorB.release()
         cancelPrefetch()
         trackAnalyzer.release()
         loudnessRetryJob?.cancel()

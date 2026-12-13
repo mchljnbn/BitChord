@@ -96,9 +96,42 @@ class AudioPrecisionTest {
 
     @Test
     fun `the limiter engages for spatial and echo processing`() {
-        assertTrue(dspNeedsLimiter(false, spatialEnabled = true, false, false))
-        assertTrue(dspNeedsLimiter(false, false, false, echoEngaged = true))
-        assertTrue(dspNeedsLimiter(false, false, transitionFiltering = true, false))
-        assertEquals(false, dspNeedsLimiter(false, false, false, false))
+        assertTrue(
+            dspNeedsLimiter(
+                equalizerShaping = false,
+                spatialEnabled = true,
+                karaokeEngaged = false,
+                transitionFiltering = false,
+                echoEngaged = false,
+            ),
+        )
+        assertTrue(
+            dspNeedsLimiter(
+                equalizerShaping = false,
+                spatialEnabled = false,
+                karaokeEngaged = false,
+                transitionFiltering = false,
+                echoEngaged = true,
+            ),
+        )
+        assertTrue(
+            dspNeedsLimiter(
+                equalizerShaping = false,
+                spatialEnabled = false,
+                karaokeEngaged = false,
+                transitionFiltering = true,
+                echoEngaged = false,
+            ),
+        )
+        assertEquals(
+            false,
+            dspNeedsLimiter(
+                equalizerShaping = false,
+                spatialEnabled = false,
+                karaokeEngaged = false,
+                transitionFiltering = false,
+                echoEngaged = false,
+            ),
+        )
     }
 }
