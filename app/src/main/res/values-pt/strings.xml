@@ -1565,4 +1565,6 @@
     <string name="replay_year_unmute">Ativar o som da história</string>
     <string name="spotify_library">Your Spotify library</string>
     <string name="spotify_canvas_setup_description">Motion artwork plays from Apple Music, Tidal and the community index. Spotify Canvas is not available through the public API.</string>
+    <string name="karaoke">Karaoke</string>
+    <string name="karaoke_subtitle">Reduces vocals on stereo tracks — centre-channel cancellation</string>
 </resources>
