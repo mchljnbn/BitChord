@@ -52,6 +52,10 @@ class KaraokeAiPipeline(
     private var windowStartUs = 0L
     private var windowLevel = 0f
 
+    /** Last inference failure; never silently disguise it as AI-separated audio. */
+    @Volatile var lastFailure: String? = null
+        private set
+
     fun configure(rate: Int) {
         if (rate <= 0) return
         synchronized(lock) {
