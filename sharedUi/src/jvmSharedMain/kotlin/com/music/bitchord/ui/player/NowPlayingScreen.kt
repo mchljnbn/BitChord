@@ -1492,7 +1492,10 @@ fun NowPlayingScreen(
     // Never while a finger is on the scrubber or the volume bar: those are the
     // two controls that are *being used* while nothing else on screen moves,
     // and timing out underneath them would take the thing away mid-gesture.
-    LaunchedEffect(lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging) {
+    // Bumped by the Karaoke control on every touch, to start the wait again: a
+    // listener moving its level slider is using the controls.
+    var karaokeTouched by remember { mutableStateOf(0) }
+    LaunchedEffect(lyricsOpen, lyricsControlsOpen, scrub.scrubbing, volume.dragging, karaokeTouched) {
         if (lyricsOpen && lyricsControlsOpen && !scrub.scrubbing && !volume.dragging) {
             delay(LYRICS_CONTROLS_IDLE_MS)
             lyricsControlsOpen = false
@@ -4413,6 +4416,18 @@ fun NowPlayingScreen(
                                         // opacity is on its way to gone, not a target.
                                         enabled = translateShown && !lyrics.isNullOrEmpty(),
                                         onClick = lyricsTranslation.toggleTranslation,
+                                    )
+                                }
+                                // Karaoke sits between the two, so the row reads as
+                                // three discs; its level control opens upward from it.
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .graphicsLayer { alpha = translateFade },
+                                ) {
+                                    KaraokeLyricsControl(
+                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
+                                        onInteract = { karaokeTouched++ },
                                     )
                                 }
                             }

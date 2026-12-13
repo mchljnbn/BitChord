@@ -400,6 +400,19 @@ object AppSettings {
     val karaokeAmount = MutableStateFlow(0f)
 
     /**
+     * The Lyrics tab's Karaoke switch. Kept apart from the level so that
+     * turning it off and on again comes back to the same mix.
+     */
+    val karaokeEnabled = MutableStateFlow(false)
+
+    /**
+     * How much of the vocal is left in the mix while Karaoke is on: 0f is
+     * muted, 1f is as recorded. [karaokeAmount], which the processors read, is
+     * 1 minus this while the switch is on and 0 while it is off.
+     */
+    val karaokeVocalLevel = MutableStateFlow(0f)
+
+    /**
      * The app's own equaliser, master switch.
      *
      * Separate from the system equaliser row beside it, which is still there and
@@ -1077,7 +1090,14 @@ object AppSettings {
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
-        karaokeAmount.value = prefs.getFloat(KEY_KARAOKE_AMOUNT, 0f)
+        // Older installs only saved the amount: read it as on, at the level it implies.
+        val savedKaraokeAmount = prefs.getFloat(KEY_KARAOKE_AMOUNT, 0f)
+        karaokeEnabled.value = prefs.getBoolean(KEY_KARAOKE_ENABLED, savedKaraokeAmount > 0f)
+        karaokeVocalLevel.value = prefs.getFloat(
+            KEY_KARAOKE_VOCAL_LEVEL,
+            if (savedKaraokeAmount > 0f) 1f - savedKaraokeAmount else 0f,
+        ).coerceIn(0f, 1f)
+        karaokeAmount.value = if (karaokeEnabled.value) 1f - karaokeVocalLevel.value else 0f
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -1442,9 +1462,34 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_SPATIAL_AUDIO, value).apply()
     }
 
+    /** The Settings row's control: an amount of reduction, 0 meaning off. */
     fun setKaraokeAmount(value: Float) {
-        karaokeAmount.value = value.coerceIn(0f, 1f)
-        prefs.edit().putFloat(KEY_KARAOKE_AMOUNT, karaokeAmount.value).apply()
+        val amount = value.coerceIn(0f, 1f)
+        karaokeEnabled.value = amount > 0f
+        if (amount > 0f) karaokeVocalLevel.value = 1f - amount
+        publishKaraoke()
+    }
+
+    /** The Lyrics tab's switch. */
+    fun setKaraokeEnabled(enabled: Boolean) {
+        karaokeEnabled.value = enabled
+        publishKaraoke()
+    }
+
+    /** The Lyrics tab's level: how much of the vocal stays, 0f muted to 1f as recorded. */
+    fun setKaraokeVocalLevel(level: Float) {
+        karaokeVocalLevel.value = level.coerceIn(0f, 1f)
+        publishKaraoke()
+    }
+
+    /** Derives what the processors read from the switch and the level, and saves all three. */
+    private fun publishKaraoke() {
+        karaokeAmount.value = if (karaokeEnabled.value) 1f - karaokeVocalLevel.value else 0f
+        prefs.edit()
+            .putBoolean(KEY_KARAOKE_ENABLED, karaokeEnabled.value)
+            .putFloat(KEY_KARAOKE_VOCAL_LEVEL, karaokeVocalLevel.value)
+            .putFloat(KEY_KARAOKE_AMOUNT, karaokeAmount.value)
+            .apply()
     }
 
     fun setEqualizerEnabled(value: Boolean) {
@@ -2415,6 +2460,8 @@ object AppSettings {
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_KARAOKE_AMOUNT = "karaoke_amount"
+    private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
+    private const val KEY_KARAOKE_VOCAL_LEVEL = "karaoke_vocal_level"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"

@@ -354,6 +354,8 @@ import com.music.bitchord.ui.components.MiniPlayerPull
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.layout.onSizeChanged
+import com.music.bitchord.ui.player.KaraokeControl
+import com.music.bitchord.ui.player.LocalKaraokeControl
 import com.music.bitchord.ui.player.LocalPlayerDock
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.player.playerMorphCard
@@ -5031,6 +5033,21 @@ private fun BitChordApp(
                 val sheetTop by remember {
                     derivedStateOf { playerSheetMotion.position().takeUnless { it.isNaN() } ?: 0f }
                 }
+                // The Lyrics tab's Karaoke control. Handed down as State, not read here, so
+                // moving the level slider recomposes the control and nothing around it.
+                // basicMode is true for as long as the only engine is centre-channel
+                // reduction; an AI engine would set it false.
+                val karaokeEnabledState = AppSettings.karaokeEnabled.collectAsStateWithLifecycle()
+                val karaokeLevelState = AppSettings.karaokeVocalLevel.collectAsStateWithLifecycle()
+                val karaokeControl = remember {
+                    KaraokeControl(
+                        enabled = karaokeEnabledState,
+                        vocalLevel = karaokeLevelState,
+                        basicMode = true,
+                        onToggle = { AppSettings.setKaraokeEnabled(!AppSettings.karaokeEnabled.value) },
+                        onVocalLevelChange = { AppSettings.setKaraokeVocalLevel(it) },
+                    )
+                }
                 // The pill growing into the player: see [playerMorphCard].
                 val morphHost = remember { arrayOfNulls<LayoutCoordinates>(1) }
                 val morphColor = MaterialTheme.colorScheme.surface
@@ -5097,7 +5114,10 @@ private fun BitChordApp(
                             if (reduceDynamicBlur) Modifier else Modifier.hazeSource(playerMenuHaze),
                         ),
                     ) {
-                        CompositionLocalProvider(LocalPlayerDock provides activeDock) {
+                        CompositionLocalProvider(
+                            LocalPlayerDock provides activeDock,
+                            LocalKaraokeControl provides karaokeControl,
+                        ) {
                             nowPlaying(playerSong)
                         }
                     }

@@ -87,13 +87,16 @@ fun musicColorFromSong(videoId: String): Color {
     val c = v * s
     val x = c * (1.0f - abs((h / 60.0f) % 2.0f - 1.0f))
     val m = v - c
-    val (r, g, b) = when {
-        h < 60 -> c to x to 0f
-        h < 120 -> x to c to 0f
-        h < 180 -> 0f to c to x
-        h < 240 -> 0f to x to c
-        h < 300 -> x to 0f to c
-        else -> c to 0f to x
+    val r: Float
+    val g: Float
+    val b: Float
+    when {
+        h < 60 -> { r = c; g = x; b = 0f }
+        h < 120 -> { r = x; g = c; b = 0f }
+        h < 180 -> { r = 0f; g = c; b = x }
+        h < 240 -> { r = 0f; g = x; b = c }
+        h < 300 -> { r = x; g = 0f; b = c }
+        else -> { r = c; g = 0f; b = x }
     }
     return Color(r + m, g + m, b + m)
 }
