@@ -1,0 +1,604 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index aaeed98..4aa38bc 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -474,6 +474,10 @@ dependencies {
+     }
+     implementation("androidx.palette:palette-ktx:1.0.0")
+ 
++    // ---- Motion effects: Lottie overlays (pill landing ripple, tap sparkles) ----
++    // Effects only, drawn over the existing UI; see ui/components/LottieFx.kt.
++    implementation("com.airbnb.android:lottie-compose:6.6.7")
++
+     // ---- Frosted glass / progressive blur (Telegram-style bars) ----
+     implementation("dev.chrisbanes.haze:haze:1.3.1")
+     implementation("dev.chrisbanes.haze:haze-materials:1.3.1")
+diff --git a/app/src/main/java/com/music/bitchord/MainActivity.kt b/app/src/main/java/com/music/bitchord/MainActivity.kt
+index 907caab..c864285 100644
+--- a/app/src/main/java/com/music/bitchord/MainActivity.kt
++++ b/app/src/main/java/com/music/bitchord/MainActivity.kt
+@@ -355,6 +355,9 @@ import androidx.compose.runtime.mutableStateListOf
+ import androidx.compose.ui.layout.onSizeChanged
+ import com.music.bitchord.ui.player.LocalPlayerDock
+ import com.music.bitchord.ui.player.PlayerDock
++import com.music.bitchord.ui.player.playerMorphCard
++import androidx.compose.ui.layout.LayoutCoordinates
++import androidx.compose.ui.layout.onGloballyPositioned
+ import com.music.bitchord.ui.screens.DetailScreen
+ import com.music.bitchord.ui.screens.sortedForDetail
+ import com.music.bitchord.ui.screens.ExploreScreen
+@@ -5022,6 +5025,9 @@ private fun BitChordApp(
+                 val sheetTop by remember {
+                     derivedStateOf { playerSheetMotion.position().takeUnless { it.isNaN() } ?: 0f }
+                 }
++                // The pill growing into the player: see [playerMorphCard].
++                val morphHost = remember { arrayOfNulls<LayoutCoordinates>(1) }
++                val morphColor = MaterialTheme.colorScheme.surface
+                 Box(
+                     Modifier
+                         // Where the app is holding the player, if it is — see
+@@ -5047,6 +5053,12 @@ private fun BitChordApp(
+                                 )
+                             }
+                         }
++                        .onGloballyPositioned { morphHost[0] = it }
++                        .playerMorphCard(
++                            dock = activeDock,
++                            host = { morphHost[0] },
++                            color = morphColor,
++                        )
+                         .guardSheetFromContentTouches(nowPlayingSheetState)
+                         // The sheet fills the window, so its height is the
+                         // whole of its travel: hidden sits that far down.
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
+index cb032b9..bfe5cf7 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/FloatingBottomBar.kt
+@@ -31,6 +31,9 @@ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.snapshotFlow
++import kotlinx.coroutines.flow.first
++import com.music.bitchord.R
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableIntStateOf
+@@ -243,6 +246,18 @@ fun FloatingBottomBar(
+ 
+     var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
+ 
++    // Counts each time the indicator comes to rest, for the landing ripple.
++    var landings by remember { mutableIntStateOf(0) }
++    // `lag` is a plain value recomputed each frame the indicator moves, so it
++    // is read through a state that always holds the latest one.
++    val currentLag by rememberUpdatedState(lag)
++    LaunchedEffect(selectedIndex) {
++        // Let the move begin, then wait for it to arrive.
++        snapshotFlow { currentLag }.first { it > 0.02f }
++        snapshotFlow { currentLag }.first { it < 0.02f }
++        landings++
++    }
++
+     LaunchedEffect(selectedIndex) {
+         dragOffset = 0f
+         lastHapticTab = selectedIndex
+@@ -290,6 +305,23 @@ fun FloatingBottomBar(
+             )
+         }
+ 
++        if (tabWidthPx > 0f) {
++            val rippleWidth = with(density) { (tabWidthPx * 1.6f).toDp() }
++            LottieBurst(
++                rawRes = R.raw.fx_pill_landing,
++                trigger = landings,
++                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
++                modifier = Modifier
++                    .width(rippleWidth)
++                    .height(rippleWidth * (190f / 240f))
++                    .graphicsLayer {
++                        // Centred on the indicator wherever it has got to.
++                        translationX = animatedPillOffset + tabWidthPx / 2f - size.width / 2f
++                        translationY = rowSize.height / 2f - size.height / 2f
++                    },
++            )
++        }
++
+         Row(
+             modifier = Modifier
+                 .fillMaxWidth()
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+index d87cebd..7195411 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/GlassNavBar.kt
+@@ -39,6 +39,8 @@ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.foundation.layout.requiredSize
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
+@@ -325,6 +327,7 @@ private fun GlassNowPlaying(
+         active = animationsActive && !isLoading,
+         reduceMotion = reduceAnimation,
+     )
++    val sparks = remember { mutableIntStateOf(0) }
+     val isPressed by pressSource.collectIsPressedAsState()
+     val pressScale by animateFloatAsState(
+         targetValue = if (isPressed) 1.04f else 1f,
+@@ -377,6 +380,7 @@ private fun GlassNowPlaying(
+                 scaleY = pressScale
+             }
+             .then(modifier)
++            .playerDockBar(dock)
+             .clickable(
+                 interactionSource = pressSource,
+                 indication = null,
+@@ -458,10 +462,18 @@ private fun GlassNowPlaying(
+                     onClick = {
+                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
+                         playPauseMotion.onTap()
++                        sparks.intValue++
+                         onPlayPause()
+                     },
+                     modifier = Modifier.size(glyphSlot),
+                 ) {
++                    // Sparkles on each tap, over the glyph and not instead of it.
++                    LottieBurst(
++                        rawRes = R.raw.fx_tap_sparkles,
++                        trigger = sparks.intValue,
++                        tint = contentColor.copy(alpha = 0.85f),
++                        modifier = Modifier.requiredSize(56.dp),
++                    )
+                     PlayerPlayPauseGlyph(
+                         motion = playPauseMotion,
+                         play = Icons.Rounded.PlayArrow,
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/LottieFx.kt b/app/src/main/java/com/music/bitchord/ui/components/LottieFx.kt
+new file mode 100644
+index 0000000..0d57577
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/components/LottieFx.kt
+@@ -0,0 +1,70 @@
++package com.music.bitchord.ui.components
++
++import android.graphics.PorterDuff
++import android.graphics.PorterDuffColorFilter
++import androidx.annotation.RawRes
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.toArgb
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import com.airbnb.lottie.LottieProperty
++import com.airbnb.lottie.compose.LottieAnimation
++import com.airbnb.lottie.compose.LottieCompositionSpec
++import com.airbnb.lottie.compose.rememberLottieAnimatable
++import com.airbnb.lottie.compose.rememberLottieComposition
++import com.airbnb.lottie.compose.rememberLottieDynamicProperties
++import com.airbnb.lottie.compose.rememberLottieDynamicProperty
++import com.music.bitchord.data.settings.AppSettings
++
++/**
++ * A one-shot Lottie effect laid over existing UI.
++ *
++ * Effects only: it never replaces an icon or changes a layout. Each time
++ * [trigger] changes to a new non-zero value the animation plays once from the
++ * start, tinted to [tint]; between plays it draws nothing at all (not even a
++ * transparent layer), so an idle bar pays nothing for it. "Reduce animation"
++ * switches it off entirely.
++ */
++@Composable
++fun LottieBurst(
++    @RawRes rawRes: Int,
++    trigger: Int,
++    tint: Color,
++    modifier: Modifier = Modifier,
++    speed: Float = 1f,
++) {
++    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
++    if (reduceAnimation) return
++    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(rawRes))
++    val animatable = rememberLottieAnimatable()
++    LaunchedEffect(trigger, composition) {
++        val loaded = composition ?: return@LaunchedEffect
++        if (trigger == 0) return@LaunchedEffect
++        animatable.animate(
++            composition = loaded,
++            iterations = 1,
++            speed = speed,
++            initialProgress = 0f,
++            continueFromPreviousAnimate = false,
++        )
++    }
++    if (!animatable.isPlaying) return
++    val filter = remember(tint) { PorterDuffColorFilter(tint.toArgb(), PorterDuff.Mode.SRC_ATOP) }
++    val dynamic = rememberLottieDynamicProperties(
++        rememberLottieDynamicProperty(
++            property = LottieProperty.COLOR_FILTER,
++            value = filter,
++            keyPath = arrayOf("**"),
++        ),
++    )
++    LottieAnimation(
++        composition = composition,
++        progress = { animatable.progress },
++        dynamicProperties = dynamic,
++        modifier = modifier,
++    )
++}
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+index f6c7019..6b7a5aa 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt
+@@ -28,6 +28,8 @@ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.foundation.layout.requiredSize
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableFloatStateOf
+@@ -344,6 +346,25 @@ internal fun Modifier.playerDockArt(dock: PlayerDock?, corner: Dp): Modifier {
+         .graphicsLayer { alpha = if (dock.coversMiniArt) 0f else 1f }
+ }
+ 
++/**
++ * The mini player's bar as the start of the player opening and the end of it
++ * closing: the sheet grows a card from this rectangle to the full screen — see
++ * [PlayerDock.miniBarOnScreen] and the sheet host. Reports on being placed and
++ * nothing more, like [playerDockArt].
++ */
++@Composable
++internal fun Modifier.playerDockBar(dock: PlayerDock?): Modifier {
++    if (dock == null) return this
++    val placed = remember { arrayOfNulls<LayoutCoordinates>(1) }
++    DisposableEffect(dock) {
++        onDispose { placed[0]?.let(dock::releaseMiniBar) }
++    }
++    return this.onPlaced { coordinates ->
++        placed[0] = coordinates
++        dock.reportMiniBar(coordinates)
++    }
++}
++
+ /** The mini player's cover for a music video: 16:9 at the cover's 40dp height. */
+ private val VIDEO_ART_WIDTH = 71.dp
+ 
+@@ -373,6 +394,7 @@ fun MiniPlayer(
+ ) {
+     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+     val haptics = rememberHaptics()
++    val sparks = remember { mutableIntStateOf(0) }
+     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+     val nextMotion = rememberPlayerSkipMotion(active = animationsActive, reduceMotion = reduceAnimation)
+     val playPauseMotion = rememberPlayerPlayPauseMotion(
+@@ -402,6 +424,7 @@ fun MiniPlayer(
+                 locked = controlsLocked,
+                 onBlocked = onBlockedControl,
+             )
++            .playerDockBar(dock)
+             .clip(shape)
+             .then(
+                 if (reduceDynamicBlur) {
+@@ -487,10 +510,18 @@ fun MiniPlayer(
+                     onClick = {
+                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
+                         playPauseMotion.onTap()
++                        sparks.intValue++
+                         onPlayPause()
+                     },
+                     modifier = Modifier.size(GLYPH_SLOT),
+                 ) {
++                    // Sparkles on each tap, over the glyph and not instead of it.
++                    LottieBurst(
++                        rawRes = R.raw.fx_tap_sparkles,
++                        trigger = sparks.intValue,
++                        tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
++                        modifier = Modifier.requiredSize(56.dp),
++                    )
+                     PlayerPlayPauseGlyph(
+                         motion = playPauseMotion,
+                         play = Icons.Rounded.PlayArrow,
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+index e443bfe..0caaa30 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/FloatingTabBar.kt
+@@ -121,6 +121,9 @@ import com.music.bitchord.ui.components.LocalGlassExport
+ import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
+ import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
+ import com.music.bitchord.ui.components.isGlassSupported
++import com.music.bitchord.R
++import com.music.bitchord.ui.components.LottieBurst
++import com.music.bitchord.ui.components.glassContentColor
+ import com.music.bitchord.ui.haptics.Haptic
+ import com.music.bitchord.ui.haptics.rememberHaptics
+ import kotlin.math.roundToInt
+@@ -996,6 +999,24 @@ private fun SharedTransitionScope.ExpandedTabs(
+             }
+         }
+ 
++        // The landing ripple: plays once each time the pill comes to rest on a
++        // tab, drawn over the bar and free to stand past its edges like the
++        // lifted pill. Effect only; it draws nothing between landings.
++        if (showPill) {
++            val rippleWidthPx = tabWidthPx * RIPPLE_WIDTH_FACTOR
++            LottieBurst(
++                rawRes = R.raw.fx_pill_landing,
++                trigger = pill.landings,
++                tint = glassContentColor().copy(alpha = 0.9f),
++                modifier = Modifier
++                    .matchParentSize()
++                    .pillPlacement(
++                        center = { pillCenterInRow(pill.position) + Offset(padLeftPx, padTopPx) },
++                        size = { Size(rippleWidthPx, rippleWidthPx * RIPPLE_ASPECT) },
++                    ),
++            )
++        }
++
+         if (glassPill && showPill && !pill.isFlat) {
+             GlassSelectionPill(
+                 motion = pill,
+@@ -1361,3 +1382,10 @@ object FloatingTabBarDefaults {
+         expandedElevation = expandedElevation,
+     )
+ }
++
++/**
++ * The landing ripple is drawn on a 240x190 canvas with its pill 150 wide, so
++ * it is laid out 1.6 times the tab's width to put that pill on the tab.
++ */
++private const val RIPPLE_WIDTH_FACTOR = 1.6f
++private const val RIPPLE_ASPECT = 190f / 240f
+diff --git a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
+index 647e97e..82a1aea 100644
+--- a/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
++++ b/app/src/main/java/com/music/bitchord/ui/components/floatingtabbar/GlassSelectionPill.kt
+@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.Stable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+@@ -116,6 +117,13 @@ internal class GlassPillMotion(
+     var isFlat by mutableStateOf(true)
+         private set
+ 
++    /**
++     * Counts every time a travel comes to rest on its tab, tap or drag alike.
++     * Read by the bar to play the landing ripple; nothing else depends on it.
++     */
++    var landings by mutableIntStateOf(0)
++        private set
++
+     /** The tab the pill is headed for. */
+     var index: Int = initialIndex
+         private set
+@@ -144,6 +152,15 @@ internal class GlassPillMotion(
+     private var dragTarget = 0.0
+     private var dragFollow = 0.0
+ 
++    /** How fast the pill was following the finger, in tab steps a second. */
++    private var dragFollowVel = 0.0
++
++    /** Looser than a tap's spring after a drag, so the pill settles with a soft overshoot. */
++    private var travelDamping = TRAVEL_DAMPING
++
++    /** Whether this travel's landing has been announced in [landings]. */
++    private var landingAnnounced = true
++
+     private var travelSign = 0.0
+     private var travelSignEased = 0.0
+     private var handover = 1.0
+@@ -162,6 +179,8 @@ internal class GlassPillMotion(
+         index = next
+         travelActive = true
+         lifted = true
++        travelDamping = TRAVEL_DAMPING
++        landingAnnounced = false
+         // Retarget from wherever the pill is; the spring keeps its velocity.
+         travelFrom = travelPos
+         travelTarget = next.toDouble()
+@@ -202,6 +221,7 @@ internal class GlassPillMotion(
+         dragFollow = travelPos
+         dragTarget = travelPos
+         travelVel = 0.0
++        dragFollowVel = 0.0
+         isFlat = false
+         start()
+     }
+@@ -226,7 +246,13 @@ internal class GlassPillMotion(
+         }
+         travelActive = true
+         travelPos = from
+-        travelVel = 0.0
++        // The finger's momentum carries on into the settle rather than being
++        // thrown away at the lift: the pill leaves the finger at the speed it
++        // was following it, then the spring takes over. A looser damping than a
++        // tap's lets it run a touch past its tab and ease back.
++        travelVel = dragFollowVel.coerceIn(-MAX_RELEASE_VELOCITY, MAX_RELEASE_VELOCITY)
++        travelDamping = RELEASE_DAMPING
++        landingAnnounced = false
+         travelFrom = from
+         travelTarget = next.toDouble()
+         travelSign = signOfTravel(travelTarget - travelFrom)
+@@ -256,23 +282,33 @@ internal class GlassPillMotion(
+         // 1) Travel.
+         var travelSettled = true
+         if (travelActive) {
+-            val r = springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, TRAVEL_DAMPING)
++            val r = springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, travelDamping)
+             travelPos = r.first
+             travelVel = r.second
+             travelSettled = abs(travelPos - travelTarget) < 0.003 && abs(travelVel) < 0.05
+             if (travelSettled) {
+                 travelPos = travelTarget
+                 travelVel = 0.0
++                if (!landingAnnounced) {
++                    landingAnnounced = true
++                    landings++
++                }
+             }
+         }
+ 
+         // 2) Under a finger, chase it smoothly.
+         if (dragging) {
++            val before = dragFollow
+             dragFollow += if (reduceMotion) {
+                 dragTarget - dragFollow
+             } else {
+                 (dragTarget - dragFollow) * (1 - exp(-dt / FOLLOW_TAU))
+             }
++            if (dt > 0.0) {
++                // Lightly smoothed, so one uneven frame cannot fling the release.
++                val instant = (dragFollow - before) / dt
++                dragFollowVel += (instant - dragFollowVel) * 0.5
++            }
+         }
+ 
+         // 3) The lift, held for the journey and released on landing.
+@@ -360,6 +396,12 @@ internal class GlassPillMotion(
+         const val TRAVEL_STIFFNESS = 280.0
+         const val TRAVEL_DAMPING = 31.4
+ 
++        /** Damping ratio about 0.76 on this stiffness: one soft pass beyond the tab, then rest. */
++        const val RELEASE_DAMPING = 25.4
++
++        /** Tab steps a second: a hard fling across the bar, and no more than that. */
++        const val MAX_RELEASE_VELOCITY = 12.0
++
+         /** Damping ratio 0.6 across, 0.7 down, so width overshoots a shade further. */
+         const val LIFT_STIFFNESS = 250.0
+         const val LIFT_DAMPING_X = 19.0
+diff --git a/app/src/main/java/com/music/bitchord/ui/player/PlayerMorphCard.kt b/app/src/main/java/com/music/bitchord/ui/player/PlayerMorphCard.kt
+new file mode 100644
+index 0000000..c2a2b2e
+--- /dev/null
++++ b/app/src/main/java/com/music/bitchord/ui/player/PlayerMorphCard.kt
+@@ -0,0 +1,65 @@
++package com.music.bitchord.ui.player
++
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.geometry.lerp
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.LayoutCoordinates
++
++/**
++ * The mini player's pill growing into the player, and the player folding back
++ * into the pill.
++ *
++ * Opening used to move only the artwork: the cover flew up while the bar stayed
++ * where it was and the player simply slid over it. Here a rounded card is drawn
++ * behind the player's content, in the sheet's own window, that is exactly the
++ * bar's rectangle at the start and the whole screen at the end, its corner
++ * easing from the pill's full rounding to square, on the same open fraction the
++ * artwork flies by. The player's own background fades in over it (see
++ * `dockFade` in NowPlayingScreen), so what you see is one surface becoming the
++ * other rather than a sheet arriving.
++ *
++ * The card fades in over the first of the opening, so the real bar underneath
++ * is never replaced by a flat colour in one frame, and out again as the player
++ * folds home. Read at draw only: a frame of the sheet's travel redraws this and
++ * recomposes nothing.
++ *
++ * @param host the sheet content's own coordinates, to place screen positions in.
++ */
++internal fun Modifier.playerMorphCard(
++    dock: PlayerDock?,
++    host: () -> LayoutCoordinates?,
++    color: Color,
++): Modifier {
++    if (dock == null) return this
++    return drawBehind {
++        val coordinates = host()?.takeIf { it.isAttached } ?: return@drawBehind
++        if (!dock.attached) return@drawBehind
++        val open = dock.openFraction()
++        if (open <= 0f || open >= 1f) return@drawBehind
++        val bar = dock.miniBarOnScreen() ?: return@drawBehind
++        val pill = Rect(
++            coordinates.screenToLocal(bar.topLeft),
++            coordinates.screenToLocal(bar.bottomRight),
++        )
++        val full = Rect(coordinates.screenToLocal(Offset.Zero), Size(size.width, size.height))
++        val rect = lerp(pill, full, open)
++        // Fully round at the pill, squared off by the time the player is up.
++        val corner = (pill.height / 2f) * (1f - open)
++        val alpha = (open / CARD_FADE_IN).coerceIn(0f, 1f)
++        drawRoundRect(
++            color = color,
++            topLeft = rect.topLeft,
++            size = rect.size,
++            cornerRadius = CornerRadius(corner, corner),
++            alpha = alpha,
++        )
++    }
++}
++
++/** The share of the opening the card takes to come up to full strength. */
++private const val CARD_FADE_IN = 0.2f
+diff --git a/app/src/main/res/raw/fx_pill_landing.json b/app/src/main/res/raw/fx_pill_landing.json
+new file mode 100644
+index 0000000..ae21a23
+--- /dev/null
++++ b/app/src/main/res/raw/fx_pill_landing.json
+@@ -0,0 +1 @@
++{"v":"5.9.0","fr":60,"ip":0,"op":40,"w":240,"h":190,"nm":"pill_landing","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"rings","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[120.0,95.0,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}},"ao":0,"shapes":[{"ty":"gr","it":[{"ty":"rc","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[150,119]},"r":{"a":0,"k":59.5},"nm":"Rect"},{"ty":"st","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[70],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":38,"s":[0]}]},"w":{"a":1,"k":[{"t":0,"s":[3.2],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":38,"s":[0.4]}]},"lc":2,"lj":2,"nm":"Stroke","mn":"ADBE Vector Graphic - Stroke"},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[92,92],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":38,"s":[128,128]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"ring0","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"rc","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[150,119]},"r":{"a":0,"k":59.5},"nm":"Rect"},{"ty":"st","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":6,"s":[42],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":38,"s":[0]}]},"w":{"a":1,"k":[{"t":6,"s":[2.0],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":38,"s":[0.4]}]},"lc":2,"lj":2,"nm":"Stroke","mn":"ADBE Vector Graphic - Stroke"},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":6,"s":[92,92],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":38,"s":[146,146]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"ring6","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"rc","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[150,119]},"r":{"a":0,"k":59.5},"nm":"Rect"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[34],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":18,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[88,88],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":18,"s":[112,118]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"glow","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"}],"ip":0,"op":40,"st":0,"bm":0}]}
+\ No newline at end of file
+diff --git a/app/src/main/res/raw/fx_tap_sparkles.json b/app/src/main/res/raw/fx_tap_sparkles.json
+new file mode 100644
+index 0000000..e16f7ad
+--- /dev/null
++++ b/app/src/main/res/raw/fx_tap_sparkles.json
+@@ -0,0 +1 @@
++{"v":"5.9.0","fr":60,"ip":0,"op":34,"w":200,"h":200,"nm":"tap_sparkles","ddd":0,"assets":[],"layers":[{"ddd":0,"ind":1,"ty":4,"nm":"sparks","sr":1,"ks":{"o":{"a":0,"k":100},"r":{"a":0,"k":0},"p":{"a":0,"k":[100.0,100.0,0]},"a":{"a":0,"k":[0,0,0]},"s":{"a":0,"k":[100,100,100]}},"ao":0,"shapes":[{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[7,7]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[66.51932634081264,27.553207130286463]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot0","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[5,5]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20.66490534771485,49.88949475560948]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot1","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[7,7]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[-27.55320713028646,66.51932634081264]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot2","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[5,5]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[-49.88949475560948,20.664905347714853]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot3","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[7,7]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[-66.51932634081265,-27.553207130286456]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot4","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[5,5]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[-20.66490534771488,-49.88949475560947]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot5","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[7,7]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[27.55320713028648,-66.51932634081264]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot6","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[5,5]},"nm":"Ellipse"},{"ty":"fl","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[95],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":30,"s":[0]}]},"r":1,"nm":"Fill"},{"ty":"tr","p":{"a":1,"k":[{"t":0,"s":[0,0],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[49.88949475560947,-20.664905347714882]}]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[110,110],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":30,"s":[20,20]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"dot7","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"},{"ty":"gr","it":[{"ty":"el","d":1,"p":{"a":0,"k":[0,0]},"s":{"a":0,"k":[64,64]},"nm":"Ellipse"},{"ty":"st","c":{"a":0,"k":[1,1,1,1]},"o":{"a":1,"k":[{"t":0,"s":[60],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":28,"s":[0]}]},"w":{"a":1,"k":[{"t":0,"s":[3],"i":{"x":[0.22],"y":[1]},"o":{"x":[0.36],"y":[0]}},{"t":28,"s":[0.5]}]},"lc":2,"lj":2,"nm":"Stroke","mn":"ADBE Vector Graphic - Stroke"},{"ty":"tr","p":{"a":0,"k":[0,0]},"a":{"a":0,"k":[0,0]},"s":{"a":1,"k":[{"t":0,"s":[30,30],"i":{"x":[0.22,0.22],"y":[1,1]},"o":{"x":[0.36,0.36],"y":[0,0]}},{"t":28,"s":[135,135]}]},"r":{"a":0,"k":0},"o":{"a":0,"k":100},"sk":{"a":0,"k":0},"sa":{"a":0,"k":0},"nm":"Transform"}],"nm":"pulse","np":3,"cix":2,"bm":0,"ix":1,"mn":"ADBE Vector Group"}],"ip":0,"op":34,"st":0,"bm":0}]}
+\ No newline at end of file
+diff --git a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDock.kt b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDock.kt
+index a81f265..2ce3448 100644
+--- a/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDock.kt
++++ b/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerDock.kt
+@@ -57,6 +57,33 @@ class PlayerDock {
+     var attached by mutableStateOf(false)
+         internal set
+ 
++    /**
++     * The mini player's whole bar (the pill the cover sits in), held the same
++     * way as [miniArt]: as coordinates, turned into a rect only when the sheet
++     * is drawing the pill's growth into the player.
++     */
++    private var miniBar: LayoutCoordinates? = null
++
++    /** Reported by the mini player's bar whenever it is placed. */
++    fun reportMiniBar(coordinates: LayoutCoordinates) {
++        miniBar = coordinates
++    }
++
++    /** From the bar leaving composition. */
++    fun releaseMiniBar(coordinates: LayoutCoordinates) {
++        if (miniBar === coordinates) miniBar = null
++    }
++
++    /** The bar's corners mapped through every transform above it, or null with no bar. */
++    fun miniBarOnScreen(): Rect? {
++        val coordinates = miniBar?.takeIf { it.isAttached } ?: return null
++        val size = coordinates.size.toSize()
++        return Rect(
++            coordinates.localToScreen(Offset.Zero),
++            coordinates.localToScreen(Offset(size.width, size.height)),
++        )
++    }
++
+     /** Reported by the mini player's cover whenever it is placed. */
+     fun reportMiniArt(coordinates: LayoutCoordinates, corner: Dp) {
+         miniArt = coordinates

@@ -57,6 +57,33 @@ class PlayerDock {
     var attached by mutableStateOf(false)
         internal set
 
+    /**
+     * The mini player's whole bar (the pill the cover sits in), held the same
+     * way as [miniArt]: as coordinates, turned into a rect only when the sheet
+     * is drawing the pill's growth into the player.
+     */
+    private var miniBar: LayoutCoordinates? = null
+
+    /** Reported by the mini player's bar whenever it is placed. */
+    fun reportMiniBar(coordinates: LayoutCoordinates) {
+        miniBar = coordinates
+    }
+
+    /** From the bar leaving composition. */
+    fun releaseMiniBar(coordinates: LayoutCoordinates) {
+        if (miniBar === coordinates) miniBar = null
+    }
+
+    /** The bar's corners mapped through every transform above it, or null with no bar. */
+    fun miniBarOnScreen(): Rect? {
+        val coordinates = miniBar?.takeIf { it.isAttached } ?: return null
+        val size = coordinates.size.toSize()
+        return Rect(
+            coordinates.localToScreen(Offset.Zero),
+            coordinates.localToScreen(Offset(size.width, size.height)),
+        )
+    }
+
     /** Reported by the mini player's cover whenever it is placed. */
     fun reportMiniArt(coordinates: LayoutCoordinates, corner: Dp) {
         miniArt = coordinates

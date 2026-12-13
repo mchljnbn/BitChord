@@ -31,6 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import com.music.bitchord.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -243,6 +246,18 @@ fun FloatingBottomBar(
 
     var lastHapticTab by remember { mutableIntStateOf(selectedIndex) }
 
+    // Counts each time the indicator comes to rest, for the landing ripple.
+    var landings by remember { mutableIntStateOf(0) }
+    // `lag` is a plain value recomputed each frame the indicator moves, so it
+    // is read through a state that always holds the latest one.
+    val currentLag by rememberUpdatedState(lag)
+    LaunchedEffect(selectedIndex) {
+        // Let the move begin, then wait for it to arrive.
+        snapshotFlow { currentLag }.first { it > 0.02f }
+        snapshotFlow { currentLag }.first { it < 0.02f }
+        landings++
+    }
+
     LaunchedEffect(selectedIndex) {
         dragOffset = 0f
         lastHapticTab = selectedIndex
@@ -287,6 +302,23 @@ fun FloatingBottomBar(
                     }
                     .clip(pillShape)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+            )
+        }
+
+        if (tabWidthPx > 0f) {
+            val rippleWidth = with(density) { (tabWidthPx * 1.6f).toDp() }
+            LottieBurst(
+                rawRes = R.raw.fx_pill_landing,
+                trigger = landings,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                modifier = Modifier
+                    .width(rippleWidth)
+                    .height(rippleWidth * (190f / 240f))
+                    .graphicsLayer {
+                        // Centred on the indicator wherever it has got to.
+                        translationX = animatedPillOffset + tabWidthPx / 2f - size.width / 2f
+                        translationY = rowSize.height / 2f - size.height / 2f
+                    },
             )
         }
 

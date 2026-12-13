@@ -39,6 +39,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -325,6 +327,7 @@ private fun GlassNowPlaying(
         active = animationsActive && !isLoading,
         reduceMotion = reduceAnimation,
     )
+    val sparks = remember { mutableIntStateOf(0) }
     val isPressed by pressSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 1.04f else 1f,
@@ -377,6 +380,7 @@ private fun GlassNowPlaying(
                 scaleY = pressScale
             }
             .then(modifier)
+            .playerDockBar(dock)
             .clickable(
                 interactionSource = pressSource,
                 indication = null,
@@ -458,10 +462,18 @@ private fun GlassNowPlaying(
                     onClick = {
                         haptics.play(if (isPlaying) Haptic.Pause else Haptic.Resume)
                         playPauseMotion.onTap()
+                        sparks.intValue++
                         onPlayPause()
                     },
                     modifier = Modifier.size(glyphSlot),
                 ) {
+                    // Sparkles on each tap, over the glyph and not instead of it.
+                    LottieBurst(
+                        rawRes = R.raw.fx_tap_sparkles,
+                        trigger = sparks.intValue,
+                        tint = contentColor.copy(alpha = 0.85f),
+                        modifier = Modifier.requiredSize(56.dp),
+                    )
                     PlayerPlayPauseGlyph(
                         motion = playPauseMotion,
                         play = Icons.Rounded.PlayArrow,

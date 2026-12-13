@@ -121,6 +121,9 @@ import com.music.bitchord.ui.components.LocalGlassExport
 import com.music.bitchord.ui.components.backdrop.backdrops.layerBackdrop
 import com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop
 import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.R
+import com.music.bitchord.ui.components.LottieBurst
+import com.music.bitchord.ui.components.glassContentColor
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
 import kotlin.math.roundToInt
@@ -996,6 +999,24 @@ private fun SharedTransitionScope.ExpandedTabs(
             }
         }
 
+        // The landing ripple: plays once each time the pill comes to rest on a
+        // tab, drawn over the bar and free to stand past its edges like the
+        // lifted pill. Effect only; it draws nothing between landings.
+        if (showPill) {
+            val rippleWidthPx = tabWidthPx * RIPPLE_WIDTH_FACTOR
+            LottieBurst(
+                rawRes = R.raw.fx_pill_landing,
+                trigger = pill.landings,
+                tint = glassContentColor().copy(alpha = 0.9f),
+                modifier = Modifier
+                    .matchParentSize()
+                    .pillPlacement(
+                        center = { pillCenterInRow(pill.position) + Offset(padLeftPx, padTopPx) },
+                        size = { Size(rippleWidthPx, rippleWidthPx * RIPPLE_ASPECT) },
+                    ),
+            )
+        }
+
         if (glassPill && showPill && !pill.isFlat) {
             GlassSelectionPill(
                 motion = pill,
@@ -1361,3 +1382,10 @@ object FloatingTabBarDefaults {
         expandedElevation = expandedElevation,
     )
 }
+
+/**
+ * The landing ripple is drawn on a 240x190 canvas with its pill 150 wide, so
+ * it is laid out 1.6 times the tab's width to put that pill on the tab.
+ */
+private const val RIPPLE_WIDTH_FACTOR = 1.6f
+private const val RIPPLE_ASPECT = 190f / 240f

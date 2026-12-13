@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -116,6 +117,13 @@ internal class GlassPillMotion(
     var isFlat by mutableStateOf(true)
         private set
 
+    /**
+     * Counts every time a travel comes to rest on its tab, tap or drag alike.
+     * Read by the bar to play the landing ripple; nothing else depends on it.
+     */
+    var landings by mutableIntStateOf(0)
+        private set
+
     /** The tab the pill is headed for. */
     var index: Int = initialIndex
         private set
@@ -144,6 +152,15 @@ internal class GlassPillMotion(
     private var dragTarget = 0.0
     private var dragFollow = 0.0
 
+    /** How fast the pill was following the finger, in tab steps a second. */
+    private var dragFollowVel = 0.0
+
+    /** Looser than a tap's spring after a drag, so the pill settles with a soft overshoot. */
+    private var travelDamping = TRAVEL_DAMPING
+
+    /** Whether this travel's landing has been announced in [landings]. */
+    private var landingAnnounced = true
+
     private var travelSign = 0.0
     private var travelSignEased = 0.0
     private var handover = 1.0
@@ -162,6 +179,8 @@ internal class GlassPillMotion(
         index = next
         travelActive = true
         lifted = true
+        travelDamping = TRAVEL_DAMPING
+        landingAnnounced = false
         // Retarget from wherever the pill is; the spring keeps its velocity.
         travelFrom = travelPos
         travelTarget = next.toDouble()
@@ -202,6 +221,7 @@ internal class GlassPillMotion(
         dragFollow = travelPos
         dragTarget = travelPos
         travelVel = 0.0
+        dragFollowVel = 0.0
         isFlat = false
         start()
     }
@@ -226,7 +246,13 @@ internal class GlassPillMotion(
         }
         travelActive = true
         travelPos = from
-        travelVel = 0.0
+        // The finger's momentum carries on into the settle rather than being
+        // thrown away at the lift: the pill leaves the finger at the speed it
+        // was following it, then the spring takes over. A looser damping than a
+        // tap's lets it run a touch past its tab and ease back.
+        travelVel = dragFollowVel.coerceIn(-MAX_RELEASE_VELOCITY, MAX_RELEASE_VELOCITY)
+        travelDamping = RELEASE_DAMPING
+        landingAnnounced = false
         travelFrom = from
         travelTarget = next.toDouble()
         travelSign = signOfTravel(travelTarget - travelFrom)
@@ -256,22 +282,32 @@ internal class GlassPillMotion(
         // 1) Travel.
         var travelSettled = true
         if (travelActive) {
-            val r = springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, TRAVEL_DAMPING)
+            val r = springStep(travelPos, travelVel, travelTarget, dt, TRAVEL_STIFFNESS, travelDamping)
             travelPos = r.first
             travelVel = r.second
             travelSettled = abs(travelPos - travelTarget) < 0.003 && abs(travelVel) < 0.05
             if (travelSettled) {
                 travelPos = travelTarget
                 travelVel = 0.0
+                if (!landingAnnounced) {
+                    landingAnnounced = true
+                    landings++
+                }
             }
         }
 
         // 2) Under a finger, chase it smoothly.
         if (dragging) {
+            val before = dragFollow
             dragFollow += if (reduceMotion) {
                 dragTarget - dragFollow
             } else {
                 (dragTarget - dragFollow) * (1 - exp(-dt / FOLLOW_TAU))
+            }
+            if (dt > 0.0) {
+                // Lightly smoothed, so one uneven frame cannot fling the release.
+                val instant = (dragFollow - before) / dt
+                dragFollowVel += (instant - dragFollowVel) * 0.5
             }
         }
 
@@ -359,6 +395,12 @@ internal class GlassPillMotion(
     private companion object {
         const val TRAVEL_STIFFNESS = 280.0
         const val TRAVEL_DAMPING = 31.4
+
+        /** Damping ratio about 0.76 on this stiffness: one soft pass beyond the tab, then rest. */
+        const val RELEASE_DAMPING = 25.4
+
+        /** Tab steps a second: a hard fling across the bar, and no more than that. */
+        const val MAX_RELEASE_VELOCITY = 12.0
 
         /** Damping ratio 0.6 across, 0.7 down, so width overshoots a shade further. */
         const val LIFT_STIFFNESS = 250.0

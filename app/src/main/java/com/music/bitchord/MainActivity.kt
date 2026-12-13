@@ -355,6 +355,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.layout.onSizeChanged
 import com.music.bitchord.ui.player.LocalPlayerDock
 import com.music.bitchord.ui.player.PlayerDock
+import com.music.bitchord.ui.player.playerMorphCard
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.music.bitchord.ui.screens.DetailScreen
 import com.music.bitchord.ui.screens.sortedForDetail
 import com.music.bitchord.ui.screens.ExploreScreen
@@ -5022,6 +5025,9 @@ private fun BitChordApp(
                 val sheetTop by remember {
                     derivedStateOf { playerSheetMotion.position().takeUnless { it.isNaN() } ?: 0f }
                 }
+                // The pill growing into the player: see [playerMorphCard].
+                val morphHost = remember { arrayOfNulls<LayoutCoordinates>(1) }
+                val morphColor = MaterialTheme.colorScheme.surface
                 Box(
                     Modifier
                         // Where the app is holding the player, if it is — see
@@ -5047,6 +5053,12 @@ private fun BitChordApp(
                                 )
                             }
                         }
+                        .onGloballyPositioned { morphHost[0] = it }
+                        .playerMorphCard(
+                            dock = activeDock,
+                            host = { morphHost[0] },
+                            color = morphColor,
+                        )
                         .guardSheetFromContentTouches(nowPlayingSheetState)
                         // The sheet fills the window, so its height is the
                         // whole of its travel: hidden sits that far down.
