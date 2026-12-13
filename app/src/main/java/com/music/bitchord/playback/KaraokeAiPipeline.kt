@@ -122,12 +122,20 @@ class KaraokeAiPipeline(
                     input.sampleRate.toDouble(),
                     input.vocalLevel,
                 )
+            }.onFailure {
+                lastFailure = it.message ?: it.javaClass.simpleName
+                Log.e(TAG, "Open-Unmix inference failed; passing original audio through", it)
             }.getOrNull()
-            val (left, right) = output ?: fallbackCenterReduction(
-                input.left,
-                input.right,
-                input.vocalLevel,
-            )
+            if (output == null) {
+                if (lastFailure == null) {
+                    lastFailure = "Open-Unmix returned no separated audio"
+                    Log.e(TAG, lastFailure!!)
+                }
+            } else {
+                lastFailure = null
+            }
+            // Do not disguise centre-channel cancellation as AI separation.
+            val (left, right) = output ?: (input.left to input.right)
             if (input.generation == generation) {
                 ready.offer(OutputWindow(left, right, input.presentationTimeUs))
                 inFlight.decrementAndGet()
@@ -146,12 +154,19 @@ class KaraokeAiPipeline(
         executor.execute {
             val output = runCatching {
                 tracker.separate(input.left, input.right, input.sampleRate.toDouble(), input.vocalLevel)
+            }.onFailure {
+                lastFailure = it.message ?: it.javaClass.simpleName
+                Log.e(TAG, "Open-Unmix final window failed; passing original audio through", it)
             }.getOrNull()
-            val (outLeft, outRight) = output ?: fallbackCenterReduction(
-                input.left,
-                input.right,
-                input.vocalLevel,
-            )
+            if (output == null) {
+                if (lastFailure == null) {
+                    lastFailure = "Open-Unmix returned no separated audio"
+                    Log.e(TAG, lastFailure!!)
+                }
+            } else {
+                lastFailure = null
+            }
+            val (outLeft, outRight) = output ?: (input.left to input.right)
             if (input.generation == generation) {
                 ready.offer(OutputWindow(outLeft, outRight, input.presentationTimeUs))
                 inFlight.decrementAndGet()
@@ -201,6 +216,7 @@ class KaraokeAiPipeline(
     }
 
     companion object {
+        private const val TAG = "KaraokeAiPipeline"
         private const val MAX_IN_FLIGHT = 2
     }
 }

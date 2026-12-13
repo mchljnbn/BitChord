@@ -8374,6 +8374,9 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.karaokeAmount.collect { applyKaraokeAmount() }
         }
         scope.launch {
+            AppSettings.karaokeAiEnabled.collect { applyKaraokeAmount() }
+        }
+        scope.launch {
             AppSettings.loudnessNormalization.collect {
                 setupLoudness(player?.currentMediaItem?.mediaId)
             }
@@ -8458,8 +8461,9 @@ class PlaybackService : MediaLibraryService() {
         val amount = AppSettings.karaokeAmount.value
         karaokeProcessorA.amount = amount
         karaokeProcessorB.amount = amount
-        karaokeProcessorA.aiEnabled = amount > 0f
-        karaokeProcessorB.aiEnabled = amount > 0f
+        val useAi = amount > 0f && AppSettings.karaokeAiEnabled.value
+        karaokeProcessorA.aiEnabled = useAi
+        karaokeProcessorB.aiEnabled = useAi
     }
 
     /**

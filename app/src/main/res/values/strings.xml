@@ -200,7 +200,7 @@
     <string name="karaoke">Karaoke</string>
     <string name="karaoke_subtitle">Reduces vocals on stereo tracks — centre-channel cancellation</string>
     <string name="karaoke_ai" translatable="false">AI vocal separation</string>
-    <string name="karaoke_ai_unavailable_subtitle" translatable="false">Unavailable: live Spleeter processing needs STFT audio input, which is not implemented</string>
+    <string name="karaoke_ai_subtitle" translatable="false">Uses on-device Open-Unmix AI separation instead of basic centre cancellation</string>
     <string name="animated_cover_cellular">Play animated cover over cellular</string>
     <string name="replay">Replay</string>
     <string name="replay_subtitle">Your top songs, artists, albums and genres</string>
