@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
  * to PrecisionAudioSink. Playback therefore starts after the first window
  * has been analysed; the audio callback never waits for ONNX.
  */
-internal class KaraokeAiPipeline(
+class KaraokeAiPipeline(
     modelPath: () -> String,
     inferenceThreads: () -> Int = { 2 },
 ) {
