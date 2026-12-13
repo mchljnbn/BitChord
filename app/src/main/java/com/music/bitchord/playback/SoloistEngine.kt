@@ -16,6 +16,7 @@ import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -451,13 +452,18 @@ internal object SoloistEngine {
             }
             // Send through the Connect/remote command path (like Square) instead of Web API
             // /me/player/play to avoid 429 rate limits and match Spotify Connect behavior.
+            //
+            // Spotify 9.2.8 no longer opens a list under an app's own internal name
+            // ("Link is not a valid list uri 'spotify:internal:bitchord'"), so the
+            // picked song goes on its own — as a song picked from search does — and
+            // the rest of the queue follows through `set_queue` once Soloist plays
+            // it. This is how Square 2.13 plays a list of its own.
             val at = index.coerceIn(uris.indices)
-            val tracks = JSONArray().apply { uris.forEach { put(JSONObject().put("uri", it)) } }
+            val track = uris[at]
             val context = JSONObject()
-                .put("uri", "spotify:internal:bitchord")
-                .put("url", "context://spotify:internal:bitchord")
+                .put("uri", track)
+                .put("url", "context://$track?spotify-apply-lenses=autoplay")
                 .put("metadata", JSONObject())
-                .put("pages", JSONArray().put(JSONObject().put("tracks", tracks)))
             val body = JSONObject().put(
                 "command",
                 JSONObject()
@@ -467,7 +473,7 @@ internal object SoloistEngine {
                     .put(
                         "options",
                         JSONObject()
-                            .put("skip_to", JSONObject().put("track_index", at).put("track_uri", uris[at]))
+                            .put("skip_to", JSONObject().put("track_index", 0).put("track_uri", track))
                             .put("seek_to", positionMs.coerceAtLeast(0L))
                             .put("initially_paused", paused)
                             .put(
@@ -479,13 +485,15 @@ internal object SoloistEngine {
                             ),
                     ),
             )
-            repeat(8) { attempt ->
+            var started = false
+            for (attempt in 0 until 8) {
                 val sent = runCatching {
                     dev.lelonio.square.nativecore.NativeBridge.remoteCommand(device, body.toString())
                 }
                 if (sent.isSuccess) {
                     _state.value = _state.value.copy(error = null)
-                    return@withContext true
+                    started = true
+                    break
                 }
                 val message = sent.exceptionOrNull()?.message.orEmpty()
                 Log.w(TAG, "play did not reach Soloist (try ${attempt + 1}): $message")
@@ -497,8 +505,29 @@ internal object SoloistEngine {
                 }
                 delay(minOf(750L * (attempt + 1), 3_000L))
             }
-            false
+            if (!started) return@withContext false
+            queueAfter(track, uris.drop(at + 1))
+            true
         }
+
+    /**
+     * Puts [rest] in Soloist's queue after [track] has started, so the list of
+     * our own keeps going in the order BitChord shows it. Called from
+     * [playList] once the play was accepted. Blocking.
+     */
+    private suspend fun queueAfter(track: String, rest: List<String>) {
+        if (rest.isEmpty()) return
+        val until = System.currentTimeMillis() + 8_000L
+        while (_state.value.uri != track && System.currentTimeMillis() < until) delay(150L)
+        if (_state.value.uri != track) {
+            Log.w(TAG, "queue not set: $track never started")
+            return
+        }
+        // Once the play is Soloist's on the account (its queue revision comes from there).
+        delay(500L)
+        val next = rest.map { QueueEntry("bc${UUID.randomUUID().toString().replace("-", "").take(12)}", "queue", it) }
+        if (!setQueue(emptyList(), next)) Log.w(TAG, "queue not set after $track")
+    }
 
     fun resume() = command("play")
     fun pause() = command("pause")

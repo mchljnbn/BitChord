@@ -444,31 +444,30 @@ internal class SpotifyPlayer(
             val current = currentIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
             val upcomingItems = items.drop(current + 1)
                 .filter { it.mediaId.startsWith(SPOTIFY_TRACK_PREFIX) }
-            val previousItems = items.take(current)
-                .filter { it.mediaId.startsWith(SPOTIFY_TRACK_PREFIX) }
-            if (upcomingItems.isEmpty() && previousItems.isEmpty()) return@launch
+            if (upcomingItems.isEmpty()) return@launch
             // Reuse the uid Soloist already gave each place, so the device
             // recognises the same queue entries in their new order; only songs
-            // it has not named yet get a uid of ours. The history before the
-            // playing song goes too, in the app's own order (oldest first), so
-            // skipping back follows the list that is on screen.
-            val knownNext = SoloistEngine.state.value.upcoming.toMutableList()
-            val knownPrevious = SoloistEngine.state.value.previous.reversed().toMutableList()
-            fun entry(item: MediaItem, known: MutableList<SoloistEngine.QueueEntry>): SoloistEngine.QueueEntry {
+            // it has not named yet get a uid of ours. History stays Soloist's
+            // own, as Square sends it: songs from earlier in the list that
+            // were never heard must not be marked as played.
+            val known = SoloistEngine.state.value.upcoming.toMutableList()
+            val next = upcomingItems.map { item ->
                 val index = known.indexOfFirst { it.uri == item.mediaId }
-                if (index >= 0) return known.removeAt(index)
-                return SoloistEngine.QueueEntry(
-                    uid = "bc${queueEntrySerial++}",
-                    source = when (item.queueTier) {
-                        QueueTier.USER_QUEUE -> "queue"
-                        QueueTier.AUTOPLAY -> "autoplay"
-                        else -> "context"
-                    },
-                    uri = item.mediaId,
-                )
+                if (index >= 0) {
+                    known.removeAt(index)
+                } else {
+                    SoloistEngine.QueueEntry(
+                        uid = "bc${queueEntrySerial++}",
+                        source = when (item.queueTier) {
+                            QueueTier.USER_QUEUE -> "queue"
+                            QueueTier.AUTOPLAY -> "autoplay"
+                            else -> "context"
+                        },
+                        uri = item.mediaId,
+                    )
+                }
             }
-            val previous = previousItems.map { entry(it, knownPrevious) }
-            val next = upcomingItems.map { entry(it, knownNext) }
+            val previous = SoloistEngine.state.value.previous.reversed()
             withContext(Dispatchers.IO) { SoloistEngine.setQueue(previous, next) }
         }
     }
