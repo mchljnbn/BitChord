@@ -1006,6 +1006,7 @@ fun SettingsScreen(
                 }
             }
             val karaokeAmount by AppSettings.karaokeAmount.collectAsStateWithLifecycle()
+            val karaokeAIEnabled by AppSettings.karaokeAIEnabled.collectAsStateWithLifecycle()
             row(stringResource(R.string.karaoke), "mic", "voice") {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
@@ -1021,6 +1022,22 @@ fun SettingsScreen(
                             )
                         },
                         onClick = { AppSettings.setKaraokeAmount(if (karaokeAmount > 0f) 0f else 1f) },
+                    )
+                }
+            }
+            row(stringResource(R.string.karaoke_ai), "mic", "sparkles") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.Karaoke,
+                        title = stringResource(R.string.karaoke_ai),
+                        subtitle = stringResource(R.string.karaoke_ai_subtitle),
+                        trailing = {
+                            androidx.compose.material3.Switch(
+                                checked = karaokeAIEnabled,
+                                onCheckedChange = { AppSettings.setKaraokeAIEnabled(it) },
+                            )
+                        },
+                        onClick = { AppSettings.setKaraokeAIEnabled(!karaokeAIEnabled) },
                     )
                 }
             }

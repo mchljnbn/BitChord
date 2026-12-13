@@ -413,6 +413,13 @@ object AppSettings {
     val karaokeVocalLevel = MutableStateFlow(0f)
 
     /**
+     * AI-powered vocal separation (Spleeter 2-stems via ONNX Runtime) vs basic
+     * centre-channel cancellation. When on, the AI processor handles the mix;
+     * when off, [KaraokeProcessor]'s centre-channel cancellation is used.
+     */
+    val karaokeAIEnabled = MutableStateFlow(false)
+
+    /**
      * The app's own equaliser, master switch.
      *
      * Separate from the system equaliser row beside it, which is still there and
@@ -1098,6 +1105,7 @@ object AppSettings {
             if (savedKaraokeAmount > 0f) 1f - savedKaraokeAmount else 0f,
         ).coerceIn(0f, 1f)
         karaokeAmount.value = if (karaokeEnabled.value) 1f - karaokeVocalLevel.value else 0f
+        karaokeAIEnabled.value = prefs.getBoolean(KEY_KARAOKE_AI_ENABLED, false)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -1480,6 +1488,13 @@ object AppSettings {
     fun setKaraokeVocalLevel(level: Float) {
         karaokeVocalLevel.value = level.coerceIn(0f, 1f)
         publishKaraoke()
+    }
+
+    /** AI mode on/off switch. When on, the AI processor handles the mix;
+     * when off, basic centre-channel cancellation is used. */
+    fun setKaraokeAIEnabled(enabled: Boolean) {
+        karaokeAIEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_KARAOKE_AI_ENABLED, enabled).apply()
     }
 
     /** Derives what the processors read from the switch and the level, and saves all three. */
@@ -2462,6 +2477,7 @@ object AppSettings {
     private const val KEY_KARAOKE_AMOUNT = "karaoke_amount"
     private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
     private const val KEY_KARAOKE_VOCAL_LEVEL = "karaoke_vocal_level"
+    private const val KEY_KARAOKE_AI_ENABLED = "karaoke_ai_enabled"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"
