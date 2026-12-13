@@ -134,4 +134,76 @@ VocalSpectrogram ComputeVocalSpectrogram(
   return result;
 }
 
+
+std::vector<float> ApplyVocalKeepMask(
+  const std::vector<std::vector<float>>& channels,
+  const std::vector<float>& keep_mask,
+  size_t frames
+) {
+  if (channels.size() != kVocalSpectrogramChannels || frames == 0) return {};
+  const size_t input_length = channels.front().size();
+  if (channels[1].size() != input_length || input_length <= kVocalSpectrogramFft / 2 + 1) return {};
+  if (keep_mask.size() != kVocalSpectrogramChannels * kVocalSpectrogramBins * frames) return {};
+
+  const size_t pad = kVocalSpectrogramFft / 2;
+  const size_t expected_frames = input_length / kVocalSpectrogramHop + 1;
+  if (frames != expected_frames) return {};
+
+  const auto window = HannWindow(kVocalSpectrogramFft);
+  const size_t padded_length = (frames - 1) * kVocalSpectrogramHop + kVocalSpectrogramFft;
+  std::vector<float> output(kVocalSpectrogramChannels * input_length, 0.0f);
+  std::vector<double> normalization(padded_length, 0.0);
+  for (size_t frame = 0; frame < frames; ++frame) {
+    const size_t start = frame * kVocalSpectrogramHop;
+    for (size_t i = 0; i < kVocalSpectrogramFft; ++i) {
+      normalization[start + i] += window[i] * window[i];
+    }
+  }
+
+  std::vector<std::complex<double>> spectrum(kVocalSpectrogramFft);
+  for (size_t channel = 0; channel < kVocalSpectrogramChannels; ++channel) {
+    std::vector<float> padded;
+    padded.reserve(input_length + 2 * pad);
+    for (size_t i = pad; i >= 1; --i) padded.push_back(channels[channel][i]);
+    padded.insert(padded.end(), channels[channel].begin(), channels[channel].end());
+    for (size_t i = 1; i <= pad; ++i) padded.push_back(channels[channel][input_length - 1 - i]);
+
+    std::vector<double> reconstructed(padded_length, 0.0);
+    const size_t channel_base = channel * kVocalSpectrogramBins * frames;
+    for (size_t frame = 0; frame < frames; ++frame) {
+      const size_t start = frame * kVocalSpectrogramHop;
+      for (size_t i = 0; i < kVocalSpectrogramFft; ++i) {
+        spectrum[i] = std::complex<double>(padded[start + i] * window[i], 0.0);
+      }
+      Fft(spectrum);
+
+      for (size_t bin = 0; bin < kVocalSpectrogramBins; ++bin) {
+        const double keep = std::clamp(
+          static_cast<double>(keep_mask[channel_base + bin * frames + frame]), 0.0, 1.0);
+        spectrum[bin] *= keep;
+        if (bin > 0 && bin < kVocalSpectrogramFft / 2) {
+          spectrum[kVocalSpectrogramFft - bin] = std::conj(spectrum[bin]);
+        }
+      }
+
+      // Inverse radix-2 FFT: conjugate, forward transform, conjugate and scale.
+      for (auto& value : spectrum) value = std::conj(value);
+      Fft(spectrum);
+      const double scale = 1.0 / static_cast<double>(kVocalSpectrogramFft);
+      for (size_t i = 0; i < kVocalSpectrogramFft; ++i) {
+        reconstructed[start + i] += spectrum[i].real() * scale * window[i];
+      }
+    }
+
+    for (size_t i = 0; i < input_length; ++i) {
+      const size_t at = i + pad;
+      const double norm = normalization[at];
+      output[i * 2 + channel] = norm > 1e-10
+        ? static_cast<float>(reconstructed[at] / norm)
+        : channels[channel][i];
+    }
+  }
+  return output;
+}
+
 }  // namespace bitchord::smart

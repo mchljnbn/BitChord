@@ -90,4 +90,35 @@ Java_com_music_bitchord_playback_smart_VocalSpectrogram_nativeFftSize(
   return static_cast<jint>(bitchord::smart::kVocalSpectrogramFft);
 }
 
+JNIEXPORT jfloatArray JNICALL
+Java_com_music_bitchord_playback_smart_VocalSpectrogram_nativeApplyKeepMask(
+    JNIEnv* env,
+    jclass /* clazz */,
+    jfloatArray left,
+    jfloatArray right,
+    jfloatArray mask,
+    jint frames) {
+  if (left == nullptr || right == nullptr || mask == nullptr || frames <= 0) return nullptr;
+  const jsize left_count = env->GetArrayLength(left);
+  const jsize right_count = env->GetArrayLength(right);
+  const jsize mask_count = env->GetArrayLength(mask);
+  if (left_count != right_count) return nullptr;
+
+  std::vector<std::vector<float>> channels(2);
+  channels[0].resize(static_cast<size_t>(left_count));
+  channels[1].resize(static_cast<size_t>(right_count));
+  std::vector<float> keep_mask(static_cast<size_t>(mask_count));
+  env->GetFloatArrayRegion(left, 0, left_count, channels[0].data());
+  env->GetFloatArrayRegion(right, 0, right_count, channels[1].data());
+  env->GetFloatArrayRegion(mask, 0, mask_count, keep_mask.data());
+
+  const std::vector<float> separated =
+      bitchord::smart::ApplyVocalKeepMask(channels, keep_mask, static_cast<size_t>(frames));
+  if (separated.empty()) return nullptr;
+  jfloatArray result = env->NewFloatArray(static_cast<jsize>(separated.size()));
+  if (result == nullptr) return nullptr;
+  env->SetFloatArrayRegion(result, 0, static_cast<jsize>(separated.size()), separated.data());
+  return result;
+}
+
 }  // extern "C"

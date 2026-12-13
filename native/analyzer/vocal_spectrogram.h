@@ -76,4 +76,13 @@ VocalSpectrogram ComputeVocalSpectrogram(
   double sample_rate
 );
 
+/** Applies a per-bin vocal keep mask and reconstructs stereo PCM with inverse STFT.
+ * Mask layout is [channel][bin][frame], matching VocalSpectrogram::values.
+ */
+std::vector<float> ApplyVocalKeepMask(
+  const std::vector<std::vector<float>>& channels,
+  const std::vector<float>& keep_mask,
+  size_t frames
+);
+
 }  // namespace bitchord::smart

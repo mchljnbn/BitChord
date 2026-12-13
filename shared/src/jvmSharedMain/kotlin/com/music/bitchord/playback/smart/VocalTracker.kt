@@ -53,6 +53,14 @@ object VocalSpectrogram {
         return Spectrogram(values, frames = values.size / (CHANNELS * bins), bins = bins)
     }
 
+    /** Reconstructs stereo PCM after applying an estimated vocal keep-mask. */
+    fun applyKeepMask(left: FloatArray, right: FloatArray, mask: FloatArray, frames: Int): FloatArray? {
+        if (!available || left.isEmpty() || left.size != right.size || frames <= 0) return null
+        val expected = CHANNELS * bins * frames
+        if (mask.size != expected) return null
+        return nativeApplyKeepMask(left, right, mask, frames).takeIf { it.isNotEmpty() }
+    }
+
     /**
      * Bin-major, flattened: channel c, bin b, frame f is at `(c * bins + b) * frames + f`. That
      * ordering is not the natural one for an STFT computed a frame at a time; it is chosen to
@@ -69,6 +77,7 @@ object VocalSpectrogram {
     const val CHANNELS = 2
 
     @JvmStatic private external fun nativeCompute(left: FloatArray, right: FloatArray, rate: Double): FloatArray
+    @JvmStatic private external fun nativeApplyKeepMask(left: FloatArray, right: FloatArray, mask: FloatArray, frames: Int): FloatArray
     @JvmStatic private external fun nativeBins(): Int
     @JvmStatic private external fun nativeSampleRate(): Double
     @JvmStatic private external fun nativeHop(): Int
@@ -200,6 +209,81 @@ class VocalTracker(
                 }
             }
         }.onFailure { AnalysisLog.warn("Vocal inference failed", it) }.getOrNull()
+    }
+
+
+    /**
+     * Separates the vocal stem from one model window using open-unmix's estimated vocal
+     * magnitude and a soft residual mask. This is intentionally a worker-thread API: STFT,
+     * ONNX inference and inverse STFT are far too expensive for an audio callback.
+     *
+     * [vocalLevel] is the amount of original vocal to retain (0 = remove, 1 = untouched).
+     * Input/output are planar stereo Float32 PCM. Windows are limited to the model's 960 frames.
+     */
+    fun separate(
+        left: FloatArray,
+        right: FloatArray,
+        rate: Double,
+        vocalLevel: Float = 0f,
+    ): Pair<FloatArray, FloatArray>? {
+        if (left.isEmpty() || left.size != right.size || rate <= 0.0) return null
+        if (!VocalSpectrogram.available) return null
+        val keep = vocalLevel.coerceIn(0f, 1f)
+        val sourceLeft = MelSpectrogram.resample(left, rate, VocalSpectrogram.sampleRate) ?: return null
+        val sourceRight = MelSpectrogram.resample(right, rate, VocalSpectrogram.sampleRate) ?: return null
+        if (sourceLeft.size != sourceRight.size) return null
+
+        val spec = VocalSpectrogram.compute(sourceLeft, sourceRight) ?: return null
+        if (spec.frames > FIXED_FRAMES) return null
+        val active = session() ?: return null
+        val bins = spec.bins
+        return runCatching {
+            val backing = ByteBuffer
+                .allocateDirect(VocalSpectrogram.CHANNELS * bins * FIXED_FRAMES * Float.SIZE_BYTES)
+                .order(ByteOrder.nativeOrder())
+            fillFixedFrames(backing.asFloatBuffer(), spec.values, bins, spec.frames)
+            val shape = longArrayOf(1, VocalSpectrogram.CHANNELS.toLong(), bins.toLong(), FIXED_FRAMES.toLong())
+            val mask = FloatArray(VocalSpectrogram.CHANNELS * bins * spec.frames)
+            val environment = OrtEnvironment.getEnvironment()
+            OnnxTensor.createTensor(environment, backing.asFloatBuffer(), shape).use { tensor ->
+                active.run(mapOf(active.inputNames.first() to tensor)).use { outputs ->
+                    val target = (outputs.get(0) as OnnxTensor).floatBuffer
+                    for (channel in 0 until VocalSpectrogram.CHANNELS) {
+                        for (bin in 0 until bins) {
+                            val base = (channel * bins + bin) * spec.frames
+                            val fixedBase = (channel * bins + bin) * FIXED_FRAMES
+                            for (frame in 0 until spec.frames) {
+                                val mix = spec.values[base + frame]
+                                val estimate = target.get(fixedBase + frame)
+                                val vocalMask = if (mix > 1e-6f) {
+                                    (estimate / mix).coerceIn(0f, 1f)
+                                } else 0f
+                                // Keep the residual accompaniment and blend the vocal back
+                                // only by the requested slider amount.
+                                mask[base + frame] = (1f - (1f - keep) * vocalMask).coerceIn(0f, 1f)
+                            }
+                        }
+                    }
+                }
+            }
+            val interleaved = VocalSpectrogram.applyKeepMask(sourceLeft, sourceRight, mask, spec.frames)
+                ?: throw IOException("Inverse STFT failed")
+            val separatedLeft = FloatArray(sourceLeft.size)
+            val separatedRight = FloatArray(sourceRight.size)
+            for (i in sourceLeft.indices) {
+                separatedLeft[i] = interleaved[i * 2]
+                separatedRight[i] = interleaved[i * 2 + 1]
+            }
+            if (rate == VocalSpectrogram.sampleRate) {
+                separatedLeft to separatedRight
+            } else {
+                val leftOut = MelSpectrogram.resample(separatedLeft, VocalSpectrogram.sampleRate, rate)
+                    ?: throw IOException("Left channel resampling failed")
+                val rightOut = MelSpectrogram.resample(separatedRight, VocalSpectrogram.sampleRate, rate)
+                    ?: throw IOException("Right channel resampling failed")
+                leftOut to rightOut
+            }
+        }.onFailure { AnalysisLog.warn("Vocal separation failed", it) }.getOrNull()
     }
 
     /**
