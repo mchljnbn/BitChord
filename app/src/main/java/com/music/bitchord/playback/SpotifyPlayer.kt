@@ -157,6 +157,25 @@ internal class SpotifyPlayer(
                     )
                     playbackState = Player.STATE_IDLE
                     playWhenReady = false
+                } else if (state.uri != null && matching < 0
+                    && (state.status == "playing" || state.status == "buffering" || state.status == "paused")
+                    && queueLoaded) {
+                    // Soloist is playing a song BitChord does not have in its
+                    // items — Spotify's own queue additions from Recents/Search,
+                    // or an autoplay track Soloist picked up. Do not stay stuck
+                    // in buffering: adopt the state Soloist reports so the
+                    // listener is not left waiting on a song that is already
+                    // playing. currentIndex is left as-is; the song will sync
+                    // up once its URI matches an item.
+                    playbackState = when (state.status) {
+                        "playing" -> Player.STATE_READY
+                        "buffering" -> Player.STATE_BUFFERING
+                        "paused" -> Player.STATE_READY
+                        else -> playbackState
+                    }
+                    playWhenReady = state.status == "playing" || state.status == "buffering"
+                    queueLoaded = true
+                    playerError = null
                 }
                 invalidateState()
             }
