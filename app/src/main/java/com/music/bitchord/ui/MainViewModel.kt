@@ -297,6 +297,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
 
+    /**
+     * Debounced search-while-typing requests. Unlike [searchRequests] these do
+     * not mark the query as submitted or record history — they only refresh the
+     * results list under the user's fingers as they type.
+     */
+    private val searchWhileTypingRequests = MutableSharedFlow<String>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
     private val newestRequestId = AtomicLong(0L)
 
     /**
@@ -1795,6 +1805,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
+        startSearchWhileTypingPipeline()
         // This fork has exactly one account: the encrypted Spotify PKCE
         // session. The legacy Google signed-in flag is driven from it so every
         // existing `signedIn` gate now means "Spotify is connected".
@@ -1996,17 +2007,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchExplore() {
-        val state = SpotifyUiAdapter.moodAndGenres().fold(
-            onSuccess = { sections ->
-                if (sections.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
-                } else {
-                    UiState.Success(sections)
-                }
-            },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
-        _explore.value = state
+        val sections = SpotifyUiAdapter.moodAndGenres().getOrDefault(emptyList())
+        // Spotify's browse/categories can be rejected (403 / missing scope) or
+        // return nothing for the account. Fall back to YouTube Music's own
+        // moods-and-genres so Explore is never blank.
+        val fallback = if (sections.isEmpty()) {
+            YtMusicRepository.moodAndGenres().getOrDefault(emptyList())
+        } else emptyList()
+        val all = sections + fallback
+        _explore.value = if (all.isEmpty()) {
+            UiState.Error(text(R.string.nothing_to_explore))
+        } else {
+            UiState.Success(all)
+        }
     }
 
     fun openMoodGenre(item: MoodGenre) {
@@ -2464,6 +2477,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // While typing, surface text completions — the pipeline already feeds
         // them through [suggestRequests] and publishes results via typeahead.
         suggestRequests.tryEmit(newValue)
+        // While typing, also refresh the full results list so songs appear as
+        // the user types instead of only after pressing search.
+        searchWhileTypingRequests.tryEmit(newValue)
     }
 
     /**
@@ -2747,6 +2763,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
+    /**
+     * Search-while-typing pipeline. Debounced so a fast typist doesn't fire a
+     * request per keystroke. Unlike [startSearchPipeline] this never marks the
+     * query as submitted or records history — it only refreshes [_results]
+     * under the user's fingers as they type.
+     */
+    @OptIn(FlowPreview::class)
+    private fun startSearchWhileTypingPipeline() = viewModelScope.launch {
+        searchWhileTypingRequests
+            .debounce(SEARCH_WHILE_TYPING_DEBOUNCE_MS)
+            .collectLatest { input ->
+                if (input.isBlank()) {
+                    newestRequestId.incrementAndGet()
+                    searchSession = null
+                    _results.value = null
+                    return@collectLatest
+                }
+                // Only for Spotify; the Library source already answers live.
+                if (_searchSource.value != SearchSource.SPOTIFY) return@collectLatest
+                runSearch()
+            }
+    }
+
     /** Caches and publishes the initial result page without waiting for later pages. */
     private fun published(
         page: YtMusicRepository.SearchPage,
@@ -2897,6 +2936,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * needs a few results to fill the dropdown.
          */
         const val TYPEAHEAD_MEDIA_DEBOUNCE_MS = 350L
+
+        /**
+         * Debounce for search-while-typing. Long enough that the user has
+         * paused, short enough that results land before they finish the word.
+         */
+        const val SEARCH_WHILE_TYPING_DEBOUNCE_MS = 300L
 
         /**
          * Maximum number of live media results shown in the typeahead dropdown.

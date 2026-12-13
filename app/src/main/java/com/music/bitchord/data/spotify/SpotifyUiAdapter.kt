@@ -50,51 +50,45 @@ object SpotifyUiAdapter {
     fun artistIdOf(id: String): String = id.removePrefix(ARTIST_PREFIX)
 
     suspend fun home(): Result<HomeFeed> = runCatching {
-        val shelves = mutableListOf<HomeShelf>()
-        SpotifyWebApi.newReleases(20).items
-            .map { it.asShelfItem() }
-            .takeIf { it.isNotEmpty() }
-            ?.let { shelves += HomeShelf("New releases", it, subtitle = "Spotify") }
+        coroutineScope {
+            val shelves = mutableListOf<HomeShelf>()
 
-        SpotifyWebApi.topArtists(20).items
-            .map { it.asShelfItem() }
-            .takeIf { it.isNotEmpty() }
-            ?.let { shelves += HomeShelf("Your favourite artists", it, subtitle = "Spotify") }
+            // All home shelves are independent — fetch them in parallel so the
+            // home screen is populated as fast as possible instead of waiting
+            // for each Spotify round trip in turn.
+            val newReleases = async { SpotifyWebApi.newReleases(20).items.map { it.asShelfItem() } }
+            val topArtists = async { SpotifyWebApi.topArtists(20).items.map { it.asShelfItem() } }
+            val topTracks = async { SpotifyWebApi.topTracks(20).items.map { it.asShelfItem() } }
+            val categories = async { SpotifyWebApi.allCategories() }
+            val featuredPlaylists = async { SpotifyWebApi.featuredPlaylists(20).items.map { it.asShelfItem() } }
 
-        SpotifyWebApi.topTracks(20).items
-            .map { it.asShelfItem() }
-            .takeIf { it.isNotEmpty() }
-            ?.let { shelves += HomeShelf("On repeat", it, subtitle = "Spotify", layout = ShelfLayout.LIST) }
+            newReleases.await().takeIf { it.isNotEmpty() }
+                ?.let { shelves += HomeShelf("New releases", it, subtitle = "Spotify") }
+            topArtists.await().takeIf { it.isNotEmpty() }
+                ?.let { shelves += HomeShelf("Your favourite artists", it, subtitle = "Spotify") }
+            topTracks.await().takeIf { it.isNotEmpty() }
+                ?.let { shelves += HomeShelf("On repeat", it, subtitle = "Spotify", layout = ShelfLayout.LIST) }
+            categories.await().takeIf { it.isNotEmpty() }
+                ?.map { cat ->
+                    ShelfItem(
+                        title = cat.name,
+                        subtitle = "",
+                        thumbnailUrl = cat.icons.largestUrl(),
+                        videoId = null,
+                        browseId = SPOTIFY_CATEGORY_PREFIX + cat.id,
+                    )
+                }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { shelves += HomeShelf("Browse", it, subtitle = "Spotify") }
+            featuredPlaylists.await().takeIf { it.isNotEmpty() }
+                ?.let { shelves += HomeShelf("Featured", it, subtitle = "Spotify") }
 
-        SpotifyWebApi.allCategories()
-            .takeIf { it.isNotEmpty() }
-            ?.map { cat ->
-                ShelfItem(
-                    title = cat.name,
-                    subtitle = "",
-                    thumbnailUrl = cat.icons.largestUrl(),
-                    videoId = null,
-                    browseId = SPOTIFY_CATEGORY_PREFIX + cat.id,
-                )
-            }
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { shelves += HomeShelf("Browse", it, subtitle = "Spotify") }
-
-        SpotifyWebApi.featuredPlaylists(20).items
-            .map { it.asShelfItem() }
-            .takeIf { it.isNotEmpty() }
-            ?.let { shelves += HomeShelf("Featured", it, subtitle = "Spotify") }
-
-        SpotifyWebApi.newReleases(20).items
-            .map { it.asShelfItem() }
-            .takeIf { it.isNotEmpty() }
-            ?.let { shelves += HomeShelf("New releases", it, subtitle = "Spotify") }
-
-        HomeFeed(shelves, null)
+            HomeFeed(shelves, null)
+        }
     }
 
     suspend fun homeRecentlyPlayed(): Result<HomeShelf?> = runCatching {
-        SpotifyWebApi.recentlyPlayed(20).items
+        SpotifyWebApi.recentlyPlayed(50).items
             .mapNotNull { history -> history.track.takeIf { it.id.isNotBlank() }?.asShelfItem() }
             .takeIf { it.isNotEmpty() }
             // The same title the YouTube feed used, so Home's Recents setting
@@ -164,7 +158,26 @@ object SpotifyUiAdapter {
         val playlists = SpotifyWebApi.allPlaylists()
             .filter { it.id.isNotBlank() }
             .map { playlist -> KeyedMix(playlist.asShelfItem(), playlist.name) }
-        (listOf(liked) + playlists).distinctBy { it.item.browseId ?: it.item.title }
+
+        // Stations for you: one radio station per top artist, as Square's
+        // Radio screen does. Each artist becomes a mix whose browse id points
+        // at the artist's page.
+        val topArtists = SpotifyWebApi.topArtists(30).items
+            .map { artist ->
+                KeyedMix(
+                    item = ShelfItem(
+                        title = "Radio of ${artist.name}",
+                        subtitle = artist.name,
+                        thumbnailUrl = artist.images.largestUrl(),
+                        videoId = null,
+                        browseId = ARTIST_PREFIX + artist.id,
+                    ),
+                    englishTitle = "Radio of ${artist.name}",
+                )
+            }
+
+        (listOf(liked) + playlists + topArtists)
+            .distinctBy { it.item.browseId ?: it.item.title }
     }
 
     suspend fun search(query: String, filter: SearchFilter): Result<YtMusicRepository.SearchPage> = runCatching {
