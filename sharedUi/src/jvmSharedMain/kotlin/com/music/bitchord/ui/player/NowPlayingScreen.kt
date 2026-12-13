@@ -4418,11 +4418,13 @@ fun NowPlayingScreen(
                                         onClick = lyricsTranslation.toggleTranslation,
                                     )
                                 }
-                                // Karaoke sits between the two, so the row reads as
-                                // three discs; its level control opens upward from it.
+                                // Keep Karaoke in the right-hand control rail, above
+                                // Translate. Its level capsule opens upward from this
+                                // position, away from the centre of the lyrics.
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomCenter)
+                                        .align(Alignment.BottomEnd)
+                                        .offset(y = (-48).dp)
                                         .graphicsLayer { alpha = translateFade },
                                 ) {
                                     KaraokeLyricsControl(
