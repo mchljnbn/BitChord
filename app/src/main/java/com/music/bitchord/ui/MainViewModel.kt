@@ -2478,7 +2478,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // them through [suggestRequests] and publishes results via typeahead.
         suggestRequests.tryEmit(newValue)
         // While typing, also refresh the full results list so songs appear as
-        // the user types instead of only after pressing search.
+        // the user types instead of only after pressing search. Always emit the
+        // newest query: the SharedFlow + debounce/collectLatest pair collapses
+        // fast bursts onto the single latest term instead of queuing stale prefixes.
         searchWhileTypingRequests.tryEmit(newValue)
     }
 
@@ -2782,6 +2784,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Only for Spotify; the Library source already answers live.
                 if (_searchSource.value != SearchSource.SPOTIFY) return@collectLatest
+                // Never mark as submitted here: typing updates results without
+                // clearing history/suggestions or recording the term. It still
+                // uses the normal full search pipeline, so it has the same auth,
+                // cache, pagination and result ranking as Enter/Search.
                 runSearch()
             }
     }
@@ -2941,7 +2947,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * Debounce for search-while-typing. Long enough that the user has
          * paused, short enough that results land before they finish the word.
          */
-        const val SEARCH_WHILE_TYPING_DEBOUNCE_MS = 300L
+        const val SEARCH_WHILE_TYPING_DEBOUNCE_MS = 220L
 
         /**
          * Maximum number of live media results shown in the typeahead dropdown.

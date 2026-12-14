@@ -156,6 +156,8 @@ fun SongActionsMenu(
      * hides the row — offered for the playing track only. See
      * [com.music.bitchord.playback.PlaybackService.smoothSwapCurrentTrackVersion].
      */
+    // Video/audio conversion is removed for Spotify-only: no source URL or
+    // legit local video engine is handed to this branch of the app.
     onToggleAudioVersion: (() -> Unit)? = null,
     /** Which cut is playing now, so the row can offer the other one. */
     isAudioVersion: Boolean = false,
@@ -269,25 +271,6 @@ fun SongActionsMenu(
                     onClick = it,
                 )
             }
-            // Which recording, not which quality — a different question from
-            // the row above, so it sits right under it rather than merged
-            // into it.
-            onToggleAudioVersion?.let {
-                ActionRow(
-                    icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
-                    label = stringResource(
-                        when {
-                            audioVersionMissing && isAudioVersion -> R.string.no_video_version
-                            audioVersionMissing -> R.string.no_audio_version
-                            isAudioVersion -> R.string.convert_to_video
-                            else -> R.string.convert_to_audio
-                        },
-                    ),
-                    accent = palette.accent,
-                    enabled = !audioVersionMissing,
-                    onClick = it,
-                )
-            }
         }
 
         // The account's rows, or for a local file or download the offline
@@ -340,7 +323,10 @@ fun SongActionsMenu(
                 onClick = onAddToQueue,
             )
         }
-        DownloadRow(song, palette, isOffline, onDownload)
+        // Downloads are intentionally unavailable for Spotify catalogue tracks:
+        // the Spotify app owns encrypted offline files and this app cannot
+        // stream or decrypt them. Device files stay in the local player and
+        // do not enter this Spotify-only menu as download targets.
         onRemoveFromCache?.let {
             ActionRow(
                 icon = SfIcons.Trash,
@@ -494,81 +480,6 @@ private fun neutralMenuPalette(): ArtworkPalette {
  * signature would buy nothing over reading it where it's drawn — the same
  * arrangement the sleep timer row already uses.
  */
-@Composable
-private fun DownloadRow(song: Song, palette: ArtworkPalette, isOffline: Boolean, onDownload: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val active by Downloads.active.collectAsStateWithLifecycle()
-    val saved by Downloads.saved.collectAsStateWithLifecycle()
-
-    // The record is a claim about a folder the user manages themselves, so it
-    // is checked against the disk rather than trusted — re-checked whenever the
-    // record for this track changes, which is what makes the row settle onto
-    // "Saved" the moment a download finishes.
-    //
-    // Seeded with the record rather than with null so that moment isn't a
-    // flicker: a finished download clears the running state and writes the
-    // record in the same breath, and starting pessimistic would show "Download"
-    // again for as long as the check off the main thread takes.
-    val recorded = saved[song.videoId]
-    val file by produceState(recorded?.let(Uri::parse), song.videoId, recorded) {
-        value = Downloads.savedUri(context, song.videoId)
-    }
-
-    // A failure is worth stating once. Leaving it set would have the row still
-    // reporting last week's dead connection the next time the menu is opened.
-    DisposableEffect(song.videoId) {
-        onDispose { Downloads.dismissFailure(song.videoId) }
-    }
-
-    when (val state = active[song.videoId]) {
-        is DownloadState.Queued -> ActionRow(
-            icon = SfIcons.Download,
-            label = stringResource(R.string.queued),
-            value = stringResource(R.string.cancel),
-            accent = palette.accent,
-        ) { Downloads.cancel(song.videoId) }
-
-        is DownloadState.Running -> ActionRow(
-            icon = SfIcons.Download,
-            label = stringResource(R.string.download_notification_title),
-            // Indeterminate until the first response names a length; a
-            // stuck "0%" reads as broken where a bare label reads as starting.
-            value = if (state.fraction > 0f) "${(state.fraction * 100).toInt()}%" else null,
-            tint = palette.accent,
-            accent = palette.accent,
-        ) { Downloads.cancel(song.videoId) }
-
-        is DownloadState.Failed -> ActionRow(
-            icon = SfIcons.ErrorOutline,
-            label = state.reason,
-            value = stringResource(R.string.retry),
-            // Not the artwork's colour: a failure has to stay legible as a
-            // failure whatever the sleeve happens to be tinted.
-            tint = MaterialTheme.colorScheme.error,
-            accent = MaterialTheme.colorScheme.error,
-            onClick = onDownload,
-        )
-
-        null -> if (file != null) {
-            ActionRow(
-                icon = SfIcons.Downloaded,
-                label = stringResource(R.string.saved_to_downloads),
-                value = stringResource(R.string.delete),
-                tint = palette.accent,
-                accent = palette.accent,
-            ) { scope.launch { Downloads.delete(context, song.videoId) } }
-        } else if (!isOffline) {
-            ActionRow(
-                icon = SfIcons.Download,
-                label = stringResource(R.string.download),
-                accent = palette.accent,
-                onClick = onDownload,
-            )
-        }
-    }
-}
-
 /**
  * Sends a device file to the WebDAV server. Sits beside the download row
  * because it is the same idea in the other direction — and like that row it

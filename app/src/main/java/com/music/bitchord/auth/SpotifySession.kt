@@ -187,13 +187,21 @@ object SpotifySession {
                 if (response.isSuccessful) {
                     val body = response.body?.string() ?: error("Empty Spotify account response")
                     val profile = json.decodeFromString<SpotifyUserProfile>(body)
+                    val biggestImage = profile.images
+                        .asSequence()
+                        .filter { it.url.isNotBlank() }
+                        .sortedWith(compareByDescending<SpotifyProfileImage> { it.width ?: 0 }
+                            .thenByDescending { it.height ?: 0 })
+                        .firstOrNull()
+                    val displayName = profile.displayName?.trim().orEmpty()
+                    val email = profile.email?.trim().orEmpty()
                     return@withContext SpotifyProfile(
                         id = profile.id,
-                        displayName = profile.displayName,
-                        email = profile.email,
+                        displayName = displayName.ifBlank { email.substringBefore('@').ifBlank { "Spotify listener" } },
+                        email = email,
                         country = profile.country,
                         product = profile.product,
-                        images = profile.images.map { SpotifyProfileImage(url = it.url, height = it.height, width = it.width) },
+                        images = biggestImage?.let { listOf(it) }.orEmpty(),
                     )
                 }
                 lastCode = response.code
