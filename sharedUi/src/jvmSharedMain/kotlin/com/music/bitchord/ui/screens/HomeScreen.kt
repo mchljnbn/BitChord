@@ -200,19 +200,6 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onTopPickClick != null) {
-                when {
-                    !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
-                        TopPicksShelf(
-                            picks = topPicks,
-                            listenerName = listenerName,
-                            onClick = onTopPickClick,
-                            onLongPress = onTopPickLongPress,
-                        )
-                    }
-                    topPicks == null && topPicksLoading -> topPicksSkeleton()
-                }
-            }
             when (state) {
                 is UiState.Loading -> {
                     if (recentlyPlayedLoading) {
@@ -235,6 +222,11 @@ fun HomeScreen(
                         onItemLongPress = onItemLongPress,
                         currentSong = currentSong,
                         isPlaying = isPlaying,
+                        topPicks = topPicks,
+                        topPicksLoading = topPicksLoading,
+                        listenerName = listenerName,
+                        onTopPickClick = onTopPickClick,
+                        onTopPickLongPress = onTopPickLongPress,
                     )
                     if (loadingMore) feedMoreSkeleton()
                 }
@@ -274,6 +266,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     isPlaying: Boolean,
     onMoodClick: ((TopPickMood, String) -> Unit)? = null,
     onMoodsShowAll: () -> Unit = {},
+    topPicks: List<TopPick>? = null,
+    topPicksLoading: Boolean = false,
+    listenerName: String? = null,
+    onTopPickClick: ((TopPick, String) -> Unit)? = null,
+    onTopPickLongPress: ((TopPick) -> Unit)? = null,
 ) {
     shelves.forEachIndexed { index, shelf ->
         // Find Your Mood follows the lead shelf, as on Apple Music's Home.
@@ -303,6 +300,35 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                     isPlaying = isPlaying,
                 )
             }
+        }
+        // Keep Recents first, then put the personalised recommendation row
+        // directly beneath it, as a continuation of the listening feed.
+        if (index == 0 && onTopPickClick != null) {
+            when {
+                !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
+                    TopPicksShelf(
+                        picks = topPicks,
+                        listenerName = listenerName,
+                        onClick = onTopPickClick,
+                        onLongPress = onTopPickLongPress,
+                    )
+                }
+                topPicks == null && topPicksLoading -> topPicksSkeleton()
+            }
+        }
+    }
+    // A cold or empty feed can still show personalised picks once they load.
+    if (shelves.isEmpty() && onTopPickClick != null) {
+        when {
+            !topPicks.isNullOrEmpty() -> item(key = "top-picks-empty-feed") {
+                TopPicksShelf(
+                    picks = topPicks,
+                    listenerName = listenerName,
+                    onClick = onTopPickClick,
+                    onLongPress = onTopPickLongPress,
+                )
+            }
+            topPicks == null && topPicksLoading -> topPicksSkeleton()
         }
     }
 }
