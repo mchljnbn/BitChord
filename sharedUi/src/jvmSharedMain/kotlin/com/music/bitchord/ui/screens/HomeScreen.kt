@@ -96,6 +96,20 @@ private val HOME_TITLE_LIFT = 28.dp
 private const val RECENTS_TITLE = "Recents"
 private const val RECENT_TRACKS_PER_COLUMN = 6
 
+/** Returns the count of a consecutive identical-item run at [index], or 1.
+ *  Gapped repeats (A, B, A) have no run at all and never show a badge.
+ */
+private fun List<ShelfItem>.consecutiveRepeatRun(index: Int): Int {
+    if (index !in indices) return 1
+    val item = this[index]
+    var start = index
+    while (start > 0 && this[start - 1].videoId == item.videoId) start--
+    var end = index
+    while (end + 1 < size && this[end + 1].videoId == item.videoId) end++
+    val count = end - start + 1
+    return if (count > 1 && index == start) count else 1
+}
+
 private fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
     song ?: return { false }
     // The card that was played, when the shelf holds it, and only that one —
@@ -354,8 +368,10 @@ private fun RecentShelf(
                 items(shelf.items.chunked(RECENT_TRACKS_PER_COLUMN)) { column ->
                     Column(Modifier.width(columnWidth)) {
                         column.forEach { item ->
+                            val run = shelf.items.consecutiveRepeatRun(shelf.items.indexOf(item))
                             RecentTrackRow(
                                 item = item,
+                                repeatCount = run.takeIf { it > 1 },
                                 onClick = { onItemClick(item) },
                                 onLongPress = onItemLongPress?.let { { it(item) } },
                                 isCurrent = isCurrentItem(item),
@@ -398,12 +414,14 @@ private fun RecentSectionHeader(title: String, subtitle: String) {
 @Composable
 private fun RecentTrackRow(
     item: ShelfItem,
+    repeatCount: Int?,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
     isCurrent: Boolean,
     isPlaying: Boolean,
 ) {
-    CompactTrackRow(
+    Box {
+        CompactTrackRow(
         title = item.title,
         subtitle = item.subtitle,
         thumbnailUrl = item.thumbnailUrl,
@@ -412,7 +430,25 @@ private fun RecentTrackRow(
         isCurrent = isCurrent,
         isPlaying = isPlaying,
         isVideo = item.isVideo,
-    )
+        )
+        repeatCount?.let { count ->
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 4.dp, end = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "${count}×",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+    }
 }
 
 /**

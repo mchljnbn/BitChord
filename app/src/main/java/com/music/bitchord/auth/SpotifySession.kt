@@ -75,6 +75,23 @@ object SpotifySession {
             stored.accessToken.isBlank() || stored.refreshToken.isBlank() -> State.SignedOut
             else -> State.SignedIn
         }
+
+        // A transient /v1/me failure can leave only an id. Re-fetch once at
+        // launch so a placeholder name/avatar never becomes permanent.
+        if (stored != null && stored.profile.displayName.isNullOrBlank() && stored.profile.email.isNullOrBlank()) {
+            initScope.launch(Dispatchers.IO) {
+                val access = validAccessToken() ?: return@launch
+                runCatching {
+                    val profile = fetchProfile(access)
+                    val refreshed = stored.copy(profile = profile)
+                    persist(refreshed)
+                    tokens = refreshed
+                    _account.value = profile.asAccount()
+                }.onFailure {
+                    DebugLog.e(TAG, "Stored Spotify profile refresh failed", it)
+                }
+            }
+        }
     }
 
     /** Keeps the configured public OAuth client identifier stable. */
@@ -115,8 +132,12 @@ object SpotifySession {
     private suspend fun completeWithTokens(tokenResponse: SpotifyOAuth.Tokens) {
         val profile = runCatching { fetchProfile(tokenResponse.accessToken) }
             .getOrElse { throwable ->
-                DebugLog.e(TAG, "Spotify profile lookup failed; continuing with minimal profile", throwable)
-                SpotifyProfile()
+                DebugLog.e(TAG, "Spotify profile lookup failed; retrying via account state", throwable)
+                runCatching { fetchProfile(tokenResponse.accessToken) }
+                    .getOrElse { retry ->
+                        DebugLog.e(TAG, "Spotify profile lookup retry failed", retry)
+                        SpotifyProfile()
+                    }
             }
         val next = Tokens(
             accessToken = tokenResponse.accessToken,
@@ -234,9 +255,13 @@ object SpotifySession {
         val product: String? = null,
         val images: List<SpotifyProfileImage> = emptyList(),
     ) {
-        val avatarUrl: String? get() = images.firstOrNull()?.url
+        val avatarUrl: String? get() = images.asSequence().map { it.url }.firstOrNull { it.isNotBlank() }
         val isPremium: Boolean get() = product.equals("premium", ignoreCase = true)
-        fun asAccount() = Account(name = displayName ?: email.orEmpty(), email = email.orEmpty(), thumbnailUrl = avatarUrl)
+        fun asAccount() = Account(
+            name = displayName?.trim().takeUnless { it.isNullOrBlank() } ?: email.orEmpty().substringBefore('@').ifBlank { "Spotify listener" },
+            email = email.orEmpty(),
+            thumbnailUrl = avatarUrl,
+        )
     }
 
     @Serializable
