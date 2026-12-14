@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.music.bitchord.data.settings.AppSettings
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
@@ -144,6 +145,8 @@ import com.music.bitchord.ui.rememberIsForeground
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -3040,12 +3043,12 @@ private fun CurrentLyricLine(
         // Sparkle/glitter around the current line when it is actively sung.
         // Drawn on top of the text so it lands over the glyphs.
         val lyricsSparkle by AppSettings.lyricsSparkle.collectAsStateWithLifecycle()
-        if (lyricsSparkle && !reduceAnimation && swept != null && itemIndex == index) {
+        if (lyricsSparkle && !reduceAnimation && current != null) {
             LyricLineSparkle(
-                line = swept,
+                line = current,
                 clock = clock,
                 modifier = Modifier
-                    .matchParentSize()
+                    .fillMaxSize()
                     .align(if (stripRtl) Alignment.CenterEnd else Alignment.CenterStart),
             )
         }
