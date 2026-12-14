@@ -120,6 +120,7 @@ fun LibraryScreen(
     showTitle: Boolean = true,
 ) {
     val pinnedPlaylists by AppUi.host.pinnedPlaylists.collectAsStateWithLifecycle()
+    val pinnedArtists by AppUi.host.pinnedArtists.collectAsStateWithLifecycle()
     val onDevice = stringResource(Res.string.on_device)
     PullToRefresh(
         refreshing = refreshing,
@@ -143,20 +144,9 @@ fun LibraryScreen(
                 }
             }
             item(key = "replay") { replay() }
-            if (links.isNotEmpty()) {
-                item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
-            }
-            if (deviceItems.isNotEmpty()) {
-                item(key = "shelf:$onDevice") {
-                    val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
-                    LibraryGridShelf(
-                        shelf = onDeviceShelf,
-                        onItemClick = onShelfItemClick,
-                        onItemLongPress = onShelfItemLongPress,
-                        onShowAll = { onShowAll(onDeviceShelf) },
-                    )
-                }
-            }
+            // Local Music is deliberately last: Apple Music puts it after
+            // the account's artists/playlists, not above the first-person library.
+            // Download-only and service-import links are not drawn in Spotify-only.
             if (!signedIn) {
                 item(key = "shelf:$PLAYLISTS") {
                     val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
@@ -202,7 +192,10 @@ fun LibraryScreen(
                             )
                         }
                     }
-                    shelves.forEach { shelf ->
+                    val orderedShelves = shelves.sortedWith(compareByDescending<HomeShelf> { shelf ->
+                        shelf.title.equals("Artists", ignoreCase = true)
+                    }.thenBy { shelf -> shelves.indexOf(shelf) })
+                    orderedShelves.forEach { shelf ->
                         item(key = "shelf:${shelf.title}") {
                             if (shelf.title == PLAYLISTS) {
                                 val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
@@ -216,15 +209,32 @@ fun LibraryScreen(
                                     pinnedPlaylists = pinnedPlaylists,
                                 )
                             } else {
+                                val shelfForArtists = if (shelf.title.equals("Artists", ignoreCase = true)) {
+                                    val byId = shelf.items.associateBy { it.browseId }
+                                    val pinnedItems = pinnedArtists.mapNotNull { byId[it] }
+                                    val pinnedSet = pinnedItems.toSet()
+                                    shelf.copy(items = pinnedItems + shelf.items.filter { it !in pinnedSet })
+                                } else shelf
                                 LibraryGridShelf(
-                                    shelf = shelf,
+                                    shelf = shelfForArtists,
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(shelf) },
+                                    onShowAll = { onShowAll(shelfForArtists) },
                                 )
                             }
                         }
                     }
+                }
+            }
+            if (deviceItems.isNotEmpty()) {
+                item(key = "shelf:$onDevice") {
+                    val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
+                    LibraryGridShelf(
+                        shelf = onDeviceShelf,
+                        onItemClick = onShelfItemClick,
+                        onItemLongPress = onShelfItemLongPress,
+                        onShowAll = { onShowAll(onDeviceShelf) },
+                    )
                 }
             }
         }

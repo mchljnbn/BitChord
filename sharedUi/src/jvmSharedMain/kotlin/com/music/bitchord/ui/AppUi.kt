@@ -20,6 +20,9 @@ interface AppUiHost {
     /** Playlist browse ids pinned to the front of the Library's Playlists shelf, in pin order. */
     val pinnedPlaylists: StateFlow<List<String>>
 
+    /** Artist browse ids pinned to the front of the Library's Artists shelf. */
+    val pinnedArtists: StateFlow<List<String>>
+
     /** How a Library "Show all" grid is ordered. */
     val librarySort: StateFlow<LibrarySort>
 
