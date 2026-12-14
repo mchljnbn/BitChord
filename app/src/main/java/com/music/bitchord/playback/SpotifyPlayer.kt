@@ -146,9 +146,23 @@ internal class SpotifyPlayer(
                         invalidateState()
                         return@collect
                     }
-                    queueLoaded = false
-                    playbackState = Player.STATE_ENDED
-                    playWhenReady = wasPlaying
+                    // End of the app queue while Spotify/Soloist has moved to an
+                    // unknown URI: keep the session alive and retry the state read;
+                    // do not report ENDED before the device has named the next song.
+                    if (state.uri != null && state.status == "stopped") {
+                        scope.launch {
+                            delay(1200)
+                            SoloistEngine.askQueue()
+                        }
+                        playbackState = Player.STATE_BUFFERING
+                        playWhenReady = wasPlaying
+                        queueLoaded = false
+                        playerError = null
+                    } else {
+                        queueLoaded = false
+                        playbackState = Player.STATE_ENDED
+                        playWhenReady = wasPlaying
+                    }
                 } else if (state.error != null && !queueLoaded) {
                     playerError = PlaybackException(
                         state.error,
@@ -158,15 +172,11 @@ internal class SpotifyPlayer(
                     playbackState = Player.STATE_IDLE
                     playWhenReady = false
                 } else if (state.uri != null && matching < 0
-                    && (state.status == "playing" || state.status == "buffering" || state.status == "paused")
-                    && queueLoaded) {
+                    && (state.status == "playing" || state.status == "buffering" || state.status == "paused")) {
                     // Soloist is playing a song BitChord does not have in its
-                    // items — Spotify's own queue additions from Recents/Search,
-                    // or an autoplay track Soloist picked up. Do not stay stuck
-                    // in buffering: adopt the state Soloist reports so the
-                    // listener is not left waiting on a song that is already
-                    // playing. currentIndex is left as-is; the song will sync
-                    // up once its URI matches an item.
+                    // items — Spotify's own queue additions, Recents/Search, or
+                    // an autoplay track Soloist picked up. Adopt it as the
+                    // authority instead of staying in BUFFERING forever.
                     playbackState = when (state.status) {
                         "playing" -> Player.STATE_READY
                         "buffering" -> Player.STATE_BUFFERING
@@ -174,6 +184,9 @@ internal class SpotifyPlayer(
                         else -> playbackState
                     }
                     playWhenReady = state.status == "playing" || state.status == "buffering"
+                    positionMs = state.positionMs.coerceAtLeast(0L)
+                    positionUpdatedAtMs = state.positionAtMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+                    durationMs = state.durationMs.takeIf { it > 0L } ?: C.TIME_UNSET
                     queueLoaded = true
                     playerError = null
                 }

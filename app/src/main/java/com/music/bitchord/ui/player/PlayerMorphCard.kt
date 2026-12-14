@@ -51,6 +51,10 @@ internal fun Modifier.playerMorphCard(
         // Fully round at the pill, squared off by the time the player is up.
         val corner = (pill.height / 2f) * (1f - open)
         val alpha = (open / CARD_FADE_IN).coerceIn(0f, 1f)
+        // The whole mini-player bar rectangle participates in the morph. Its
+        // body (title, artist, controls) is not a second surface: it is the
+        // surface itself easing to the full sheet, so the cover is not the only
+        // thing that appears to move while the rest of the UI is left behind.
         drawRoundRect(
             color = color,
             topLeft = rect.topLeft,
