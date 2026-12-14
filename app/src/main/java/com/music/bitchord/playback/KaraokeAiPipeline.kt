@@ -138,8 +138,14 @@ class KaraokeAiPipeline(
             } else {
                 lastFailure = null
             }
-            // Do not disguise centre-channel cancellation as AI separation.
-            val (left, right) = output ?: (input.left to input.right)
+            // Open-Unmix is the primary separator. If ONNX inference is unavailable,
+            // reduce the centre channel instead of passing the untouched singer through.
+            // lastFailure remains populated so diagnostics can distinguish this fallback.
+            val (left, right) = output ?: fallbackCenterReduction(
+                input.left,
+                input.right,
+                input.vocalLevel,
+            )
             if (input.generation == generation) {
                 ready.offer(OutputWindow(left, right, input.presentationTimeUs))
                 inFlight.decrementAndGet()
@@ -170,7 +176,11 @@ class KaraokeAiPipeline(
             } else {
                 lastFailure = null
             }
-            val (outLeft, outRight) = output ?: (input.left to input.right)
+            val (outLeft, outRight) = output ?: fallbackCenterReduction(
+                input.left,
+                input.right,
+                input.vocalLevel,
+            )
             if (input.generation == generation) {
                 ready.offer(OutputWindow(outLeft, outRight, input.presentationTimeUs))
                 inFlight.decrementAndGet()
