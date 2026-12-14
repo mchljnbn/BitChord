@@ -577,6 +577,9 @@ object AppSettings {
     /** Positive values delay synced lyrics; negative values bring them forward. */
     val lyricsOffsetMs = MutableStateFlow(0)
 
+    /** Sprinkles tiny sparkles around the active lyric line. */
+    val lyricsSparkle = MutableStateFlow(true)
+
     /**
      * Which language the lyrics translate button translates *into*.
      *
