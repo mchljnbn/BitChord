@@ -25,8 +25,15 @@ data class Highlight(
 
     companion object {
 
+        /**
+         * BitChord's glass rim: a bright, soft-edged line a little over a
+         * point wide, where the upstream default is a hairline. Glass in the
+         * reference look is read by its edge (light caught on the corners
+         * facing the light, a faint return on the far side), so the rim carries
+         * more of the effect than it would on a flat tint.
+         */
         @Stable
-        val Default: Highlight = Highlight()
+        val Default: Highlight = Highlight(width = 1.25f.dp, blurRadius = 0.75f.dp)
 
         @Stable
         val Ambient: Highlight = Highlight(style = HighlightStyle.Ambient)

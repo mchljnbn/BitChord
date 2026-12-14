@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -61,11 +62,30 @@ fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= B
 
 /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
 private const val VIBRANCY = 1f
-private const val BLUR_RADIUS_DP = 8f
-private const val LENS_HEIGHT = 0.5f
-private const val LENS_AMOUNT = 0.5f
+
+/**
+ * The look of the reference glass: clear, softly frosted through the middle
+ * and bending what is behind it hard along the rim, so the page reads
+ * stretched at the edge of the bar and calm in the centre.
+ *
+ * Over the upstream defaults the blur is a little wider (the centre of the
+ * glass is quieter), the lens is deeper and stronger (the edge refraction is
+ * the signature of the material), and the tint is lighter, since a tint heavy
+ * enough to hide the page is a dark plate with a border rather than glass.
+ */
+private const val BLUR_RADIUS_DP = 12f
+private const val LENS_HEIGHT = 0.62f
+private const val LENS_AMOUNT = 0.85f
 private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.4f
+
+/** Tint over dark pages; the page behind does most of the work, so very little is needed. */
+private const val SURFACE_OPACITY = 0.22f
+
+/** Tint over light pages, a little stronger so white glyphs and a bright page still separate. */
+private const val LIGHT_SURFACE_OPACITY = 0.32f
+
+/** The light that sits on the top half of the glass, the way it does in the reference. */
+private const val SHEEN_OPACITY = 0.10f
 
 /**
  * Resolution fraction the glass surface records and processes its backdrop at.
@@ -113,23 +133,27 @@ fun glassContentColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White
 
 /**
- * Selected-tab indicator colour for a glass surface: white in both themes.
+ * Selected-tab indicator colour for a glass surface.
  *
- * In light theme that is the inverse of [glassContentColor], a bright lift
- * behind a dark glyph. In dark theme it is a faint white lift over the bar's
- * dark glass rather than a black scrim pressed into it — the selected tab is
- * raised out of the bar, as on iOS, not sunk.
+ * In light theme it is a bright lift behind a dark glyph, the inverse of
+ * [glassContentColor]. In dark theme it is a darker pocket in the glass behind
+ * a white glyph, which is how the reference look marks the selected tab: the
+ * bar's own frosted blur, a step deeper, with the rim catching its edge.
  */
 @Composable
 fun glassIndicatorColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
         Color.White.copy(alpha = 0.5f)
     } else {
-        Color.White.copy(alpha = DARK_INDICATOR_OPACITY)
+        Color.Black.copy(alpha = DARK_INDICATOR_OPACITY)
     }
 
-/** The selected tab's pill in dark theme, a step whiter than the bar. */
-private const val DARK_INDICATOR_OPACITY = 0.14f
+/**
+ * The selected tab's pill in dark theme: a darker, frosted pocket in the bar,
+ * as the selected tab is in the reference glass, where it is a deeper tint of
+ * the bar's own blur rather than a lighter plate laid over it.
+ */
+private const val DARK_INDICATOR_OPACITY = 0.30f
 
 /**
  * A lightweight visual match for liquid glass over a stable background.
@@ -145,16 +169,14 @@ fun Modifier.lightweightLiquidGlass(
     fallbackColor: Color,
 ): Modifier {
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
-    val glassTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
-    } else {
-        Color(0xFF121212)
-    }
+    val lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val glassTint = if (lightTheme) Color(0xFFFAFAFA) else Color(0xFF121212)
+    val glassOpacity = if (lightTheme) LIGHT_SURFACE_OPACITY else SURFACE_OPACITY
     val shapeProvider = ShapeProvider { shape }
 
     return clip(shape)
         .background(
-            color = if (useGlass) glassTint.copy(alpha = SURFACE_OPACITY) else fallbackColor,
+            color = if (useGlass) glassTint.copy(alpha = glassOpacity) else fallbackColor,
             shape = shape,
         )
         .then(
@@ -232,12 +254,10 @@ fun Modifier.liquidGlass(
     val blurPx = with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
-    val themeTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
-    } else {
-        Color(0xFF121212)
-    }
-    val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = SURFACE_OPACITY)
+    val lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val themeTint = if (lightTheme) Color(0xFFFAFAFA) else Color(0xFF121212)
+    val surfaceTintColor = surfaceTint
+        ?: themeTint.copy(alpha = if (lightTheme) LIGHT_SURFACE_OPACITY else SURFACE_OPACITY)
 
     return drawBackdrop(
         backdrop = backdrop,
@@ -246,9 +266,18 @@ fun Modifier.liquidGlass(
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)
             if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // A lens deeper than half the surface would bend the middle too, which
+                // is wrong for a 40dp button: cap the depth at half the smaller side and
+                // scale the strength with it, so small glass is the same material, smaller.
+                val halfSide = size.minDimension / 2f
+                val height = if (halfSide.isFinite() && halfSide > 0f) {
+                    lensHeightPx.coerceAtMost(halfSide)
+                } else {
+                    lensHeightPx
+                }
                 lens(
-                    refractionHeight = lensHeightPx,
-                    refractionAmount = lensAmountPx,
+                    refractionHeight = height,
+                    refractionAmount = if (lensHeightPx > 0f) lensAmountPx * (height / lensHeightPx) else lensAmountPx,
                     depthEffect = true,
                     chromaticAberration = true,
                 )
@@ -258,6 +287,16 @@ fun Modifier.liquidGlass(
         shadow = { Shadow.Default },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)
+            // Light on the upper half, fading out by the middle: the glass reads as
+            // having a top that faces the light and a body that does not.
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = SHEEN_OPACITY), Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * 0.5f,
+                ),
+                size = size,
+            )
         },
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolutionScale,
