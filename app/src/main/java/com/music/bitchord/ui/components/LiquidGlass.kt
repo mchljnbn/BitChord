@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -64,31 +63,54 @@ fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= B
 private const val VIBRANCY = 1f
 
 /**
- * The look of the reference glass: clear, softly frosted through the middle
- * and bending what is behind it hard along the rim, so the page reads
- * stretched at the edge of the bar and calm in the centre.
+ * Clear liquid glass, not frosted glass.
  *
- * Over the upstream defaults the blur is a little wider (the centre of the
- * glass is quieter), the lens is deeper and stronger (the edge refraction is
- * the signature of the material), and the tint is lighter, since a tint heavy
- * enough to hide the page is a dark plate with a border rather than glass.
+ * The reference is a glass bubble: nothing is blurred and almost nothing is
+ * tinted, so the page behind it stays sharp and is bent instead. The lens is a
+ * full dome, deep enough to reach the middle of the surface, so the page is
+ * stretched and folded along the edge and shifted through the body, and a
+ * thin bright rim catches the light on the corners that face it. Frost is a
+ * different material, and the opposite of this one: it hides the page to make
+ * the glass read, where this lets the page through and makes the bending read.
+ *
+ * [LENS_HEIGHT] and [LENS_AMOUNT] are fractions of [LENS_MAX_DP] and are cut
+ * down to half the surface's smaller side where the surface is smaller than
+ * that, so a 40dp button is a small bubble and a bar is a long one, of the same
+ * glass.
  */
-private const val BLUR_RADIUS_DP = 12f
-private const val LENS_HEIGHT = 0.62f
-private const val LENS_AMOUNT = 0.85f
+private const val LENS_HEIGHT = 1f
+private const val LENS_AMOUNT = 1f
 private const val LENS_MAX_DP = 48f
 
-/** Tint over dark pages; the page behind does most of the work, so very little is needed. */
-private const val SURFACE_OPACITY = 0.22f
-
-/** Tint over light pages, a little stronger so white glyphs and a bright page still separate. */
-private const val LIGHT_SURFACE_OPACITY = 0.32f
-
-/** The light that sits on the top half of the glass, the way it does in the reference. */
-private const val SHEEN_OPACITY = 0.10f
+/** Barely a tint: only enough that white glyphs have something under them. */
+private const val CLEAR_SURFACE_OPACITY = 0.06f
+private const val CLEAR_LIGHT_SURFACE_OPACITY = 0.10f
 
 /**
- * Resolution fraction the glass surface records and processes its backdrop at.
+ * Where there is no lens to bend the page — [AppSettings.glassPerformance], or
+ * a phone older than Android 13 — the glass falls back to frost, which has to
+ * carry the whole effect by blurring and tinting, as it always did.
+ */
+private const val BLUR_RADIUS_DP = 12f
+private const val SURFACE_OPACITY = 0.22f
+private const val LIGHT_SURFACE_OPACITY = 0.32f
+
+/** The tint of the lightweight glass (no backdrop, so nothing bent): enough to read as a surface. */
+private const val LIGHTWEIGHT_OPACITY = 0.14f
+private const val LIGHTWEIGHT_LIGHT_OPACITY = 0.22f
+
+/**
+ * Resolution fraction a clear glass surface records its backdrop at.
+ *
+ * With no blur to hide the upscale, the page shows through as it is, so a lens
+ * over text would be soft at a third. Six tenths keeps it crisp at under half
+ * the pixels of full resolution, and a clear surface skips the blur pass that a
+ * frosted one pays for.
+ */
+private const val CLEAR_RESOLUTION_SCALE = 0.6f
+
+/**
+ * Resolution fraction a frosted glass surface records and processes its backdrop at.
  *
  * A third, which is what Echo's `glassResolutionScale` comes to at this blur
  * radius. It was briefly raised to a half while the sharp-text bug was being
@@ -135,25 +157,20 @@ fun glassContentColor(): Color =
 /**
  * Selected-tab indicator colour for a glass surface.
  *
- * In light theme it is a bright lift behind a dark glyph, the inverse of
- * [glassContentColor]. In dark theme it is a darker pocket in the glass behind
- * a white glyph, which is how the reference look marks the selected tab: the
- * bar's own frosted blur, a step deeper, with the rim catching its edge.
+ * The selected tab is a second, smaller bubble of clear glass sitting in the
+ * bar, as in the reference: it is the lens and the rim that mark it out, so its
+ * fill is barely there, a breath of white that keeps the glyph from sinking.
  */
 @Composable
 fun glassIndicatorColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color.White.copy(alpha = 0.5f)
+        Color.White.copy(alpha = LIGHT_INDICATOR_OPACITY)
     } else {
-        Color.Black.copy(alpha = DARK_INDICATOR_OPACITY)
+        Color.White.copy(alpha = DARK_INDICATOR_OPACITY)
     }
 
-/**
- * The selected tab's pill in dark theme: a darker, frosted pocket in the bar,
- * as the selected tab is in the reference glass, where it is a deeper tint of
- * the bar's own blur rather than a lighter plate laid over it.
- */
-private const val DARK_INDICATOR_OPACITY = 0.30f
+private const val DARK_INDICATOR_OPACITY = 0.05f
+private const val LIGHT_INDICATOR_OPACITY = 0.14f
 
 /**
  * A lightweight visual match for liquid glass over a stable background.
@@ -171,7 +188,7 @@ fun Modifier.lightweightLiquidGlass(
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
     val lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val glassTint = if (lightTheme) Color(0xFFFAFAFA) else Color(0xFF121212)
-    val glassOpacity = if (lightTheme) LIGHT_SURFACE_OPACITY else SURFACE_OPACITY
+    val glassOpacity = if (lightTheme) LIGHTWEIGHT_LIGHT_OPACITY else LIGHTWEIGHT_OPACITY
     val shapeProvider = ShapeProvider { shape }
 
     return clip(shape)
@@ -226,9 +243,9 @@ fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
  * recording the backdrop layer when it is on, and a surface that still tried to
  * sample would be sampling a layer nothing is drawing into.
  *
- * Under [AppSettings.glassPerformance] the lens goes and the blur frosts instead,
- * for phones that can't spare the refraction shader. The vibrancy, tint, rim and
- * shadow are the same either way.
+ * Under [AppSettings.glassPerformance], or before Android 13, the lens goes and
+ * the blur frosts instead, for phones that can't spare or don't have the
+ * refraction shader. The rim and shadow are the same either way.
  *
  * [shape] is restricted to [CornerBasedShape] because the backdrop's lens effect
  * throws for any other shape type.
@@ -249,23 +266,36 @@ fun Modifier.liquidGlass(
     val backdrop = LocalAppBackdrop.current
     val exportedBackdrop = LocalGlassExport.current
     val density = LocalDensity.current
-    val resolutionScale = if (glassPerformance) FROST_RESOLUTION_SCALE else GLASS_RESOLUTION_SCALE
+    // Clear glass needs the lens; without it (performance mode, or before Android 13)
+    // the surface falls back to frost.
+    val clear = !glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val resolutionScale = when {
+        clear -> CLEAR_RESOLUTION_SCALE
+        glassPerformance -> FROST_RESOLUTION_SCALE
+        else -> GLASS_RESOLUTION_SCALE
+    }
     val blurRadiusDp = if (glassPerformance) FROST_BLUR_RADIUS_DP else BLUR_RADIUS_DP
     val blurPx = with(density) { blurRadiusDp.dp.toPx() } * resolutionScale
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val lightTheme = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val themeTint = if (lightTheme) Color(0xFFFAFAFA) else Color(0xFF121212)
-    val surfaceTintColor = surfaceTint
-        ?: themeTint.copy(alpha = if (lightTheme) LIGHT_SURFACE_OPACITY else SURFACE_OPACITY)
+    val tintOpacity = when {
+        clear && lightTheme -> CLEAR_LIGHT_SURFACE_OPACITY
+        clear -> CLEAR_SURFACE_OPACITY
+        lightTheme -> LIGHT_SURFACE_OPACITY
+        else -> SURFACE_OPACITY
+    }
+    val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = tintOpacity)
 
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            colorControls(saturation = 1f + 0.5f * VIBRANCY)
-            blur(blurPx)
-            if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            colorControls(saturation = 1f + (if (clear) 0.2f else 0.5f) * VIBRANCY)
+            // Frost only where there is no lens: clear glass does not blur the page.
+            if (!clear) blur(blurPx)
+            if (clear) {
                 // A lens deeper than half the surface would bend the middle too, which
                 // is wrong for a 40dp button: cap the depth at half the smaller side and
                 // scale the strength with it, so small glass is the same material, smaller.
@@ -287,16 +317,6 @@ fun Modifier.liquidGlass(
         shadow = { Shadow.Default },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)
-            // Light on the upper half, fading out by the middle: the glass reads as
-            // having a top that faces the light and a body that does not.
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = SHEEN_OPACITY), Color.Transparent),
-                    startY = 0f,
-                    endY = size.height * 0.5f,
-                ),
-                size = size,
-            )
         },
         exportedBackdrop = exportedBackdrop,
         backdropScale = resolutionScale,

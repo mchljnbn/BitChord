@@ -14,6 +14,15 @@ package com.music.bitchord.ui.components.floatingtabbar
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import com.music.bitchord.ui.components.liquidGlass
+import com.music.bitchord.ui.components.isGlassSupported
+import com.music.bitchord.ui.components.LocalGlassExport
+import com.music.bitchord.ui.components.LocalLiquidGlassEnabled
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -569,14 +578,39 @@ internal fun Modifier.pillPlacement(center: () -> Offset, size: () -> Size): Mod
         }
     }
 
-/** The flat pill: a fill and nothing else. */
+/**
+ * The resting pill. A flat fill where the bar has no glass; where it does, a
+ * bubble of clear glass of its own: the page bent through a lens, a thin rim on
+ * the corners that face the light, and only a breath of [color] over it, as the
+ * selected tab is in the reference.
+ *
+ * It is drawn under the tabs, so the glyphs stay crisp on top of the glass, and
+ * it comes up over a moment rather than appearing, since it takes over from the
+ * lifted pill as that sheds its own lens and rim on landing.
+ */
 @Composable
 internal fun FlatSelectionPill(
     color: Color,
     modifier: Modifier,
 ) {
     val shape = remember { RoundedCornerShape(percent = 50) }
-    Box(modifier.background(color, shape))
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val clearGlass = LocalLiquidGlassEnabled.current && isGlassSupported() && !reduceDynamicBlur
+    if (!clearGlass) {
+        Box(modifier.background(color, shape))
+        return
+    }
+    val arrival = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { arrival.animateTo(1f, tween(durationMillis = 260)) }
+    // This glass is not the bar's: it must not record into the bar's export, which
+    // the lifted pill reads, so it is drawn with no export in scope.
+    CompositionLocalProvider(LocalGlassExport provides null) {
+        Box(
+            modifier
+                .graphicsLayer { alpha = arrival.value }
+                .liquidGlass(shape = shape, surfaceTint = color),
+        )
+    }
 }
 
 /**
@@ -642,8 +676,8 @@ internal fun GlassSelectionPill(
 /** The rim and its shadow are gone by the time the hand-off is 55% through. */
 private fun rimOf(presence: Float): Float = ((presence - 0.45f) / 0.55f).coerceIn(0f, 1f)
 
-private val LENS_HEIGHT = 12.dp
-private val LENS_AMOUNT = 14.dp
+private val LENS_HEIGHT = 22.dp
+private val LENS_AMOUNT = 30.dp
 
 private val PILL_SHADOW = Shadow(
     radius = 12.dp,
