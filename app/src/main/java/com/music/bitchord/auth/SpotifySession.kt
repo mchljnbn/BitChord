@@ -5,6 +5,7 @@ import android.net.Uri
 import com.music.bitchord.data.DebugLog
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.spotify.SpotifyUserProfile
+import com.music.bitchord.data.spotify.SpotifyImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,8 +80,8 @@ object SpotifySession {
         // A transient /v1/me failure can leave only an id. Re-fetch once at
         // launch so a placeholder name/avatar never becomes permanent.
         if (stored != null && stored.profile.displayName.isNullOrBlank() && stored.profile.email.isNullOrBlank()) {
-            initScope.launch(Dispatchers.IO) {
-                val access = validAccessToken() ?: return@launch
+            scope.launch {
+                val access = accessToken() ?: return@launch
                 runCatching {
                     val profile = fetchProfile(access)
                     val refreshed = stored.copy(profile = profile)
@@ -211,7 +212,7 @@ object SpotifySession {
                     val biggestImage = profile.images
                         .asSequence()
                         .filter { it.url.isNotBlank() }
-                        .sortedWith(compareByDescending<SpotifyProfileImage> { it.width ?: 0 }
+                        .sortedWith(compareByDescending<SpotifyImage> { it.width ?: 0 }
                             .thenByDescending { it.height ?: 0 })
                         .firstOrNull()
                     val displayName = profile.displayName?.trim().orEmpty()
@@ -222,7 +223,7 @@ object SpotifySession {
                         email = email,
                         country = profile.country,
                         product = profile.product,
-                        images = biggestImage?.let { listOf(it) }.orEmpty(),
+                        images = biggestImage?.let { listOf(SpotifyProfileImage(it.url, it.height, it.width)) }.orEmpty(),
                     )
                 }
                 lastCode = response.code

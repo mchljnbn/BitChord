@@ -4702,7 +4702,7 @@ private fun BitChordApp(
                 // answer to "did that work?".
                 // From the Cached songs folder, the cache's own copy is the
                 // download — the same as the row's download button there.
-                onDownload = null,
+                onDownload = {},
                 // The other direction: a device file going up to the
                 // server. Closed first, unlike a download — progress and
                 // the summary notice live outside the sheet.
