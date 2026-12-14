@@ -125,16 +125,33 @@ object MusicLink {
      */
     fun parse(uri: Uri): LinkRequest? {
         val host = uri.host?.lowercase()?.removePrefix("www.") ?: return null
-        if (host != "open.spotify.com" && host != "spotify.com") return null
+        val scheme = uri.scheme?.lowercase()
         val segments = uri.pathSegments.orEmpty()
-        return when (segments.firstOrNull()) {
-            "track" -> segments.getOrNull(1)?.let(::cleanId)?.let(::track)
-            "album" -> segments.getOrNull(1)?.let(::cleanId)
-                ?.let { LinkRequest.Page(SPOTIFY_ALBUM_PREFIX + it) }
-            "playlist" -> segments.getOrNull(1)?.let(::cleanId)
-                ?.let { LinkRequest.Page(SPOTIFY_PAGE_PREFIX + it) }
-            "artist" -> segments.getOrNull(1)?.let(::cleanId)
-                ?.let { LinkRequest.Page(SPOTIFY_ARTIST_PREFIX + it) }
+        return when {
+            scheme == "https" && (host == "open.spotify.com" || host == "spotify.com") -> {
+                when (segments.firstOrNull()) {
+                    "track" -> segments.getOrNull(1)?.let(::cleanId)?.let(::track)
+                    "album" -> segments.getOrNull(1)?.let(::cleanId)
+                        ?.let { LinkRequest.Page(SPOTIFY_ALBUM_PREFIX + it) }
+                    "playlist" -> segments.getOrNull(1)?.let(::cleanId)
+                        ?.let { LinkRequest.Page(SPOTIFY_PAGE_PREFIX + it) }
+                    "artist" -> segments.getOrNull(1)?.let(::cleanId)
+                        ?.let { LinkRequest.Page(SPOTIFY_ARTIST_PREFIX + it) }
+                    else -> null
+                }
+            }
+            scheme == "vitrone" -> {
+                when (host) {
+                    "track" -> segments.getOrNull(1)?.let(::cleanId)?.let(::track)
+                    "album" -> segments.getOrNull(1)?.let(::cleanId)
+                        ?.let { LinkRequest.Page(SPOTIFY_ALBUM_PREFIX + it) }
+                    "playlist" -> segments.getOrNull(1)?.let(::cleanId)
+                        ?.let { LinkRequest.Page(SPOTIFY_PAGE_PREFIX + it) }
+                    "artist" -> segments.getOrNull(1)?.let(::cleanId)
+                        ?.let { LinkRequest.Page(SPOTIFY_ARTIST_PREFIX + it) }
+                    else -> null
+                }
+            }
             else -> null
         }
     }
@@ -150,17 +167,21 @@ object MusicLink {
     private val URL_IN_TEXT = Regex("""https?://\S+""")
 }
 
-/** Public Spotify web URLs built from the ids already carried by BitChord rows. */
+/** Public Vitrone URLs built from the ids already carried by BitChord rows.
+ *
+ * Share URLs point to this app's own scheme so tapping a shared link opens the
+ * song in Vitrone rather than sending the listener to Spotify's web site.
+ */
 object SpotifyLinks {
 
-    private const val BASE = "https://open.spotify.com"
+    private const val BASE = "vitrone://track"
 
-    /** The web URL for a row id, or null when the row has no Spotify id. */
+    /** The app URL for a row id, or null when the row has no Spotify id. */
     fun url(id: String): String? = when {
-        id.startsWith(SPOTIFY_TRACK_PREFIX) -> "$BASE/track/${id.removePrefix(SPOTIFY_TRACK_PREFIX)}"
-        id.startsWith(SPOTIFY_ALBUM_PREFIX) -> "$BASE/album/${id.removePrefix(SPOTIFY_ALBUM_PREFIX)}"
-        id.startsWith(SPOTIFY_ARTIST_PREFIX) -> "$BASE/artist/${id.removePrefix(SPOTIFY_ARTIST_PREFIX)}"
-        id.startsWith(SPOTIFY_PAGE_PREFIX) -> "$BASE/playlist/${id.removePrefix(SPOTIFY_PAGE_PREFIX)}"
+        id.startsWith(SPOTIFY_TRACK_PREFIX) -> "$BASE/${id.removePrefix(SPOTIFY_TRACK_PREFIX)}"
+        id.startsWith(SPOTIFY_ALBUM_PREFIX) -> "vitrone://album/${id.removePrefix(SPOTIFY_ALBUM_PREFIX)}"
+        id.startsWith(SPOTIFY_ARTIST_PREFIX) -> "vitrone://artist/${id.removePrefix(SPOTIFY_ARTIST_PREFIX)}"
+        id.startsWith(SPOTIFY_PAGE_PREFIX) -> "vitrone://playlist/${id.removePrefix(SPOTIFY_PAGE_PREFIX)}"
         else -> null
     }
 
@@ -175,7 +196,7 @@ object SpotifyLinks {
             .joinToString(" ")
             .ifBlank { "Spotify" })
 
-    fun searchUrl(query: String): String = "$BASE/search/${Uri.encode(query)}"
+    fun searchUrl(query: String): String = "https://open.spotify.com/search/${Uri.encode(query)}"
 }
 
 /**

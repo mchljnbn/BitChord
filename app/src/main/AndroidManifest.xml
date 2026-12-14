@@ -237,6 +237,26 @@
                 <data android:pathPrefix="/artist" />
             </intent-filter>
 
+            <!-- Vitrone share links open songs in this app rather than
+                 Spotify's web site. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vitrone" />
+                <data android:host="track" />
+                <data android:pathPrefix="/" />
+                <data android:scheme="vitrone" />
+                <data android:host="album" />
+                <data android:pathPrefix="/" />
+                <data android:scheme="vitrone" />
+                <data android:host="artist" />
+                <data android:pathPrefix="/" />
+                <data android:scheme="vitrone" />
+                <data android:host="playlist" />
+                <data android:pathPrefix="/" />
+            </intent-filter>
+
             <!-- Public Listen Together invites. autoVerify makes a tap open
                  BitChord directly once the domain publishes its assetlinks
                  association for the production signing certificate. -->
