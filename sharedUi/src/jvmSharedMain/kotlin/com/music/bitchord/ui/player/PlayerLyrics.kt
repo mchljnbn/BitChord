@@ -2923,6 +2923,7 @@ private fun CurrentLyricLine(
         label = "stripLyricGlow",
     )
     val stripRtl = isRtl(text)
+    val lyricsSparkle by PlayerSettings.lyricsSparkle.collectAsStateWithLifecycle()
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -2930,7 +2931,27 @@ private fun CurrentLyricLine(
         modifier = modifier
             .then(if (glow > 0.01f) Modifier else Modifier.clip(RoundedCornerShape(8.dp)))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .then(
+                if (lyricsSparkle && !reduceAnimation && current != null) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val now = clock.longValue
+                        val phase = ((now % 3_000L) / 3_000f).coerceIn(0f, 1f)
+                        val particleX = size.width * (0.3f + 0.4f * phase)
+                        val particleY = size.height * (0.7f - 1.4f * phase)
+                        val particleRadius = 2f + 2f * sin(phase.toDouble() * PI).toFloat()
+                        val particleAlpha = (1f - phase) * 0.6f
+                        drawCircle(
+                            color = Color.White.copy(alpha = particleAlpha),
+                            radius = particleRadius,
+                            center = Offset(particleX, particleY),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         if (instrumental) {
             Icon(
@@ -3042,36 +3063,8 @@ private fun CurrentLyricLine(
             )
         }
 
-        // Sparkle/glitter around the current line when it is actively sung.
-        // Drawn on top of the text so it lands over the glyphs.
-        val lyricsSparkle by PlayerSettings.lyricsSparkle.collectAsStateWithLifecycle()
-        if (lyricsSparkle && !reduceAnimation && current != null) {
-            Box(modifier = modifier.fillMaxSize()) {
-                drawWithContent {
-                    drawContent()
-
-                    val now = clock.longValue
-                    val progress = ((now % 3000L) / 3000f).coerceIn(0f, 1f)
-
-                    val textWidth = layout?.size?.width ?: 0f
-                    val textHeight = layout?.size?.height ?: 0f
-
-                    // Single particle that drifts up and fades as it rises
-                    val phase = (now % 3000L) / 3000f
-                    val x = textWidth * 0.3f + textWidth * 0.4f * phase
-                    val y = textHeight * 0.7f - textHeight * 1.4f * phase
-                    val size = 2f + 2f * sin(phase * PI)
-                    val alpha = (1f - phase) * 0.6f
-
-                    drawCircle(
-                        color = Color.White.copy(alpha = alpha),
-                        radius = size,
-                        center = Offset(x, y),
-                    )
-                }
-            }
-        }
     }
+}
 
 /**
  * Stands in for [CurrentLyricLine] once a lookup has come back empty — shown
