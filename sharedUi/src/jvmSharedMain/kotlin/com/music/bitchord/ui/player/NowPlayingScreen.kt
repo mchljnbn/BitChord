@@ -2314,7 +2314,9 @@ fun NowPlayingScreen(
                             isPlaying = isPlaying,
                             isLoading = isLoading || audioVersionSwitching,
                             previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
-                            nextEnabled = !controlsLocked && hasNext,
+                            // Next is always clickable: when there is no queued next
+                            // song, onNext asks the seed/autoplay logic for a new one.
+                            nextEnabled = !controlsLocked,
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
@@ -2594,7 +2596,9 @@ fun NowPlayingScreen(
                                     isLoading = isLoading || audioVersionSwitching,
                                     previousEnabled = !controlsLocked &&
                                         (hasPrevious || pastRestartPoint),
-                                    nextEnabled = !controlsLocked && hasNext,
+                                    // Next is always clickable: when there is no queued next
+                                    // song, onNext asks the seed/autoplay logic for a new one.
+                                    nextEnabled = !controlsLocked,
                                     onPrevious = onPrevious,
                                     onPlayPause = onPlayPause,
                                     onNext = onNext,
@@ -4663,7 +4667,9 @@ fun NowPlayingScreen(
                             isLoading = isLoading || audioVersionSwitching,
                             previousEnabled = !controlsLocked &&
                                 (hasPrevious || pastRestartPoint),
-                            nextEnabled = !controlsLocked && hasNext,
+                            // Next is always clickable: when there is no queued next
+                            // song, onNext asks the seed/autoplay logic for a new one.
+                            nextEnabled = !controlsLocked,
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,

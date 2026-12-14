@@ -3036,6 +3036,85 @@ private fun CurrentLyricLine(
                     .graphicsLayer { scaleX = -1f },
             )
         }
+
+        // Sparkle/glitter around the current line when it is actively sung.
+        // Drawn on top of the text so it lands over the glyphs.
+        val lyricsSparkle by AppSettings.lyricsSparkle.collectAsStateWithLifecycle()
+        if (lyricsSparkle && !reduceAnimation && swept != null && itemIndex == index) {
+            LyricLineSparkle(
+                line = swept,
+                clock = clock,
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(if (stripRtl) Alignment.CenterEnd else Alignment.CenterStart),
+            )
+        }
+    }
+
+    /**
+     * Sparkles around the currently sung lyric line — Apple Music style glitter.
+     * Particles drift up and fade as they rise, restarting continuously so the
+     * line keeps twinkling while it is the active line.
+     */
+    @Composable
+    private fun LyricLineSparkle(
+        line: LyricLine,
+        clock: MutableLongState,
+        modifier: Modifier = Modifier,
+    ) {
+        val layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
+        val random = remember { Random(line.text.hashCode()) }
+
+        // Particles are allocated once per line, then reused every frame with
+        // animated phase offsets so they keep twinkling without reallocating.
+        val particles = remember(line) {
+            val chars = line.text.filter { it.isLetterOrDigit() }
+            List(min(chars.length, 12)) { i ->
+                LyricSparkleParticle(
+                    random = random,
+                    charIndex = i,
+                    totalChars = chars.length,
+                )
+            }
+        }
+
+        Box(modifier = modifier) {
+            drawWithContent {
+                drawContent()
+
+                val now = clock.longValue
+                val progress = ((now % 3000L) / 3000f).coerceIn(0f, 1f)
+
+                val density = density
+                val textWidth = layout?.size?.width ?: 0f
+                val textHeight = layout?.size?.height ?: 0f
+
+                particles.forEach { particle ->
+                    val t = ((progress - particle.offset) % 1f + 1f) % 1f
+                    val ease = 1f - (1f - t) * (1f - t)
+
+                    // Particle rises from below the line to above it
+                    val y = -textHeight * 0.6f + textHeight * 2.2f * ease
+                    val x = textWidth * particle.charIndex.toFloat() / max(1, particle.totalChars)
+                    val size = 2f + 3f * sin(t * PI)
+                    val alpha = (1f - t) * 0.8f
+
+                    drawCircle(
+                        color = Color.White.copy(alpha = alpha),
+                        radius = size,
+                        center = Offset(x, y),
+                    )
+                }
+            }
+        }
+    }
+
+    private data class LyricSparkleParticle(
+        val random: Random,
+        val charIndex: Int,
+        val totalChars: Int,
+    ) {
+        val offset by remember { random.nextFloat() }
     }
 }
 
