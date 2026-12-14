@@ -88,14 +88,14 @@ object Backup {
      */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun writeTo(out: OutputStream, pretty: Boolean): Int = withContext(Dispatchers.IO) {
-        val buckets = ListeningStats.exportAll()
+        val buckets = emptyList<StoredBucket>()
         val file = BackupFile(
+            app = "vitrone",
             versionName = BuildConfig.VERSION_NAME,
             exportedAt = Instant.now().toString(),
             settings = AppSettings.exportPrefs().mapNotNull { (key, value) ->
                 PrefValue.of(value)?.let { key to it }
             }.toMap(),
-            listening = buckets,
         )
         (if (pretty) json else compactJson).encodeToStream(BackupFile.serializer(), file, out)
         out.flush()
@@ -127,18 +127,20 @@ object Backup {
     suspend fun readFrom(input: InputStream): Summary = withContext(Dispatchers.IO) {
         val file = runCatching { json.decodeFromStream(BackupFile.serializer(), input) }
             .getOrElse { error("That doesn't look like a BitChord backup") }
-        require(file.app == APP_TAG) { "That backup is from another app" }
+        require(file.app == APP_TAG || file.app == "vitrone") { "That backup is from another app" }
         require(file.version <= SCHEMA_VERSION) {
             "That backup was written by a newer version of BitChord"
         }
 
-        ListeningStats.importAll(file.listening)
+        // Settings-only backup: listening stats, history and account state are
+        // deliberately not imported. Spotify is the authority for playback
+        // history and library identity.
         AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
         // Shares AppSettings' preference file, so it has already been
         // overwritten by the line above — it just doesn't know yet.
         SearchHistory.reload()
         Summary(
-            months = file.listening.size,
+            months = 0,
             settings = file.settings.size,
             from = file.versionName,
             at = file.exportedAt,
