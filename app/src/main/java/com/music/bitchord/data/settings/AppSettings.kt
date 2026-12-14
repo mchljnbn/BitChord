@@ -799,6 +799,12 @@ object AppSettings {
      */
     val pinnedPlaylists = MutableStateFlow<List<String>>(emptyList())
 
+    /**
+     * Browse ids of artists pinned to the top of the Library tab, in pin order.
+     * Spotify artist ids are identity-bearing and stable, unlike display names.
+     */
+    val pinnedArtists = MutableStateFlow<List<String>>(emptyList())
+
     /** How many playlists [pinnedPlaylists] can hold at once. */
     const val MAX_PINNED_PLAYLISTS = 5
 
@@ -1236,6 +1242,13 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        pinnedArtists.value = prefs.getString(KEY_PINNED_ARTISTS, "")
+            ?.split('\n')
+            ?.map(String::trim)
+            ?.filter(String::isNotBlank)
+            ?.distinct()
+            ?.take(MAX_PINNED_PLAYLISTS)
+            ?: emptyList()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -2303,6 +2316,17 @@ object AppSettings {
      * disappears from the row without them ever having touched it, the moment
      * they pin a sixth. Unpinning always succeeds.
      */
+    /** Pins or unpins an artist, cap 5, returning whether it is pinned afterwards. */
+    fun togglePinnedArtist(browseId: String): Boolean {
+        val id = browseId.trim()
+        if (id.isBlank()) return false
+        val current = pinnedArtists.value
+        val updated = if (id in current) current - id else (current + id).takeLast(MAX_PINNED_PLAYLISTS).asReversed().asReversed()
+        pinnedArtists.value = updated
+        prefs.edit().putString(KEY_PINNED_ARTISTS, updated.joinToString("\n")).apply()
+        return id in updated
+    }
+
     fun togglePinnedPlaylist(browseId: String): Boolean {
         val current = pinnedPlaylists.value
         val updated = when {
@@ -2553,6 +2577,7 @@ object AppSettings {
     private const val KEY_SMB_BASE_PATH = "smb_base_path"
     private const val KEY_SMB_USERNAME = "smb_username"
     private const val KEY_PINNED_PLAYLISTS = "pinned_playlists"
+    private const val KEY_PINNED_ARTISTS = "pinned_artists"
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"

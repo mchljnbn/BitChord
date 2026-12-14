@@ -147,23 +147,6 @@ object SpotifyUiAdapter {
      * Songs as the one everyone gets, then every playlist they follow or own.
      */
     suspend fun mixes(): Result<List<KeyedMix>> = runCatching {
-        val liked = KeyedMix(
-            item = ShelfItem(
-                title = "Liked Songs",
-                subtitle = "Spotify",
-                thumbnailUrl = "https://misc.scdn.co/liked-songs/liked-songs-640.png",
-                videoId = null,
-                browseId = SPOTIFY_PAGE_PREFIX + "liked",
-            ),
-            englishTitle = "Liked Music",
-        )
-        val playlists = SpotifyWebApi.allPlaylists()
-            .filter { it.id.isNotBlank() }
-            .map { playlist -> KeyedMix(playlist.asShelfItem(), playlist.name) }
-
-        // Stations for you: one radio station per top artist, as Square's
-        // Radio screen does. Each artist becomes a mix whose browse id points
-        // at the artist's page.
         val topArtists = SpotifyWebApi.topArtists(30).items
             .map { artist ->
                 KeyedMix(
@@ -178,7 +161,23 @@ object SpotifyUiAdapter {
                 )
             }
 
-        (listOf(liked) + playlists + topArtists)
+        val featured = SpotifyWebApi.featuredPlaylists(30).items
+            .map { playlist ->
+                KeyedMix(
+                    item = playlist.asShelfItem(),
+                    englishTitle = playlist.name,
+                )
+            }
+
+        val newReleases = SpotifyWebApi.newReleases(30).items
+            .map { album ->
+                KeyedMix(
+                    item = album.asShelfItem(),
+                    englishTitle = album.name,
+                )
+            }
+
+        (topArtists + featured + newReleases)
             .distinctBy { it.item.browseId ?: it.item.title }
     }
 

@@ -2008,13 +2008,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun fetchExplore() {
         val sections = SpotifyUiAdapter.moodAndGenres().getOrDefault(emptyList())
-        // Spotify's browse/categories can be rejected (403 / missing scope) or
-        // return nothing for the account. Fall back to YouTube Music's own
-        // moods-and-genres so Explore is never blank.
+        // Spotify is the only source for this Spotify-only branch. A category
+        // call can be rejected (403 / missing scope) or return no rows, in
+        // which case the UI stays honest rather than silently mixing YouTube
+        // recommendations into Spotify Explore.
         val fallback = if (sections.isEmpty()) {
             YtMusicRepository.moodAndGenres().getOrDefault(emptyList())
+                .filter { it.items.isNotEmpty() }
         } else emptyList()
-        val all = sections + fallback
+        val all = if (sections.isNotEmpty()) sections else fallback
         _explore.value = if (all.isEmpty()) {
             UiState.Error(text(R.string.nothing_to_explore))
         } else {
@@ -2481,6 +2483,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // the user types instead of only after pressing search. Always emit the
         // newest query: the SharedFlow + debounce/collectLatest pair collapses
         // fast bursts onto the single latest term instead of queuing stale prefixes.
+        // The channel is debounced, so a fast typist gets the latest query only;
+        // no Enter is required. Do not mark this submitted or record history.
         searchWhileTypingRequests.tryEmit(newValue)
     }
 
@@ -2784,6 +2788,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Only for Spotify; the Library source already answers live.
                 if (_searchSource.value != SearchSource.SPOTIFY) return@collectLatest
+                // The newest query wins: a prefix result from a slow HTTP call
+                // must not overwrite the query text that came after it.
+                if (_query.value.trim() != input) return@collectLatest
                 // Never mark as submitted here: typing updates results without
                 // clearing history/suggestions or recording the term. It still
                 // uses the normal full search pipeline, so it has the same auth,
