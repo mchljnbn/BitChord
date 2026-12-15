@@ -108,6 +108,7 @@ internal class KaraokeAiPipeline(private val separatorProvider: () -> StemSepara
             lastFailure = it.message ?: it.javaClass.simpleName
             Log.e(TAG, "Could not flush final karaoke audio", it)
         }
+        Unit
     }
 
     fun poll(): OutputWindow? {
