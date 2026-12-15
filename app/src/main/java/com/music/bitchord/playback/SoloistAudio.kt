@@ -16,6 +16,9 @@ import kotlin.concurrent.thread
 /** Reads Soloist's libpulse PCM FIFO and writes it to Android's media output. */
 internal object SoloistAudio {
     private const val TAG = "SoloistAudio"
+
+    /** How long a stream may go quiet, while playing, before what the AI holds is played out. */
+    private const val IDLE_FLUSH_NANOS = 400_000_000L
     @Volatile private var reader: Thread? = null
     @Volatile private var track: AudioTrack? = null
     @Volatile private var sampleRate = 44100
@@ -32,12 +35,47 @@ internal object SoloistAudio {
      */
     private val vocalReducer = VocalReducer()
 
+    /**
+     * The on-device AI separation, for when Karaoke is on and the model is installed and loaded.
+     * It takes the audio over from the basic [vocalReducer], which stays as the fallback for
+     * everything else: no model yet, or no GPU that can run it.
+     */
+    private val stems = SoloistStems()
+
+    /** Everything written to the [AudioTrack] goes through here: the AI separation and the direct path alike. */
+    private val sink: (ByteArray, Int) -> Unit = { bytes, size -> writeToTrack(bytes, size) }
+
+    /**
+     * How far behind the decoder what is heard is, in milliseconds. Soloist's playback position is
+     * where the decoder is; while the AI holds the music back to separate it, what is heard is
+     * that much earlier, and the position shown (and the lyrics with it) has to be held back by
+     * the same amount to match. Zero when nothing is held.
+     */
+    fun outputDelayMs(): Long {
+        val frames = stems.delayFrames()
+        return if (frames > 0L) frames * 1000L / sampleRate.coerceAtLeast(1) else 0L
+    }
+
+    private fun writeToTrack(bytes: ByteArray, size: Int) {
+        val audio = track ?: return
+        var offset = 0
+        while (offset < size && !Thread.currentThread().isInterrupted) {
+            val count = audio.write(bytes, offset, size - offset)
+            if (count <= 0) break
+            offset += count
+        }
+        if (playing && audio.playState != AudioTrack.PLAYSTATE_PLAYING) {
+            runCatching { audio.play() }
+        }
+    }
+
     fun prepare(fifo: File) {
         reader?.let { old ->
             old.interrupt()
             old.join(2_000)
         }
         reader = null
+        stems.close()
         runCatching { track?.pause(); track?.flush(); track?.release() }
         track = null
         trackRate = 0
@@ -55,6 +93,7 @@ internal object SoloistAudio {
             } catch (t: Throwable) {
                 if (!Thread.currentThread().isInterrupted) Log.w(TAG, "PCM reader stopped: ${t.message}")
             } finally {
+                stems.close()
                 runCatching { track?.pause(); track?.flush(); track?.release() }
                 track = null
                 playing = false
@@ -65,6 +104,7 @@ internal object SoloistAudio {
     fun close() {
         reader?.interrupt()
         reader = null
+        stems.close()
         runCatching { track?.pause(); track?.flush(); track?.release() }
         track = null
         trackRate = 0
@@ -103,6 +143,29 @@ internal object SoloistAudio {
         if (playing) runCatching { created.play() }
     }
 
+    /**
+     * Waits for the next packet, in slices, while the AI holds audio back. If none comes for
+     * [IDLE_FLUSH_NANOS] while playing, the stream has ended: what is held is played out. Not
+     * while paused, when held audio is meant to wait to be resumed.
+     */
+    private fun awaitPacket(input: DataInputStream) {
+        var idleSince = System.nanoTime()
+        while (!Thread.currentThread().isInterrupted) {
+            if (input.available() > 0) return
+            if (playing && System.nanoTime() - idleSince > IDLE_FLUSH_NANOS) {
+                stems.finish(AppSettings.karaokeAmount.value, sink)
+                return
+            }
+            if (!playing) idleSince = System.nanoTime()
+            try {
+                Thread.sleep(10)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return
+            }
+        }
+    }
+
     private fun pump(input: DataInputStream) {
         val header = ByteArray(12)
         var isFloat = false
@@ -110,6 +173,10 @@ internal object SoloistAudio {
         var shorts = ByteArray(64 * 1024)
         var floats = FloatArray(16 * 1024)
         while (!Thread.currentThread().isInterrupted) {
+            // While the AI is holding the music back, a stream that goes quiet (the end of the
+            // queue) must not leave the last seconds stuck in it: wait for the next packet in
+            // slices, and play out what is held if none comes.
+            if (stems.hasPending()) awaitPacket(input)
             input.readFully(header)
             check(header[0] == 'S'.code.toByte() && header[1] == 'Q'.code.toByte() &&
                 header[2] == 'P'.code.toByte() && header[3] == 'C'.code.toByte()
@@ -138,8 +205,29 @@ internal object SoloistAudio {
                     input.readFully(data, 0, length)
                     ensureTrack()
                     // The Karaoke amount: 0 while it is off, otherwise how much of
-                    // the centre to take out. Read per packet so the slider is live.
+                    // the vocal to take out. Read per packet so the slider is live.
                     val karaoke = if (channels == 2) AppSettings.karaokeAmount.value else 0f
+
+                    // The AI separation, when Karaoke is on and the model is ready: the packet is
+                    // handed to it and what it has finished is written in its place.
+                    if (karaoke > 0f && stems.available()) {
+                        val count = length / (if (isFloat) 4 else 2)
+                        val pcm = stems.buffer(count / 2)
+                        if (isFloat) {
+                            val source = ByteBuffer.wrap(data, 0, length).order(ByteOrder.LITTLE_ENDIAN)
+                            for (i in 0 until count) {
+                                pcm[i] = (source.float.coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                            }
+                        } else {
+                            val source = ByteBuffer.wrap(data, 0, length).order(ByteOrder.LITTLE_ENDIAN)
+                            for (i in 0 until count) pcm[i] = source.short
+                        }
+                        stems.feed(pcm, count / 2, karaoke, sink)
+                        continue
+                    }
+                    // Otherwise whatever the AI still holds is heard before anything newer.
+                    if (stems.hasPending()) stems.finish(karaoke, sink)
+
                     val payload: ByteArray
                     val byteCount: Int
                     if (isFloat) {
@@ -172,16 +260,7 @@ internal object SoloistAudio {
                         payload = data
                         byteCount = length
                     }
-                    val audio = track ?: continue
-                    var offset = 0
-                    while (offset < byteCount && !Thread.currentThread().isInterrupted) {
-                        val count = audio.write(payload, offset, byteCount - offset)
-                        if (count <= 0) break
-                        offset += count
-                    }
-                    if (playing && audio.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                        runCatching { audio.play() }
-                    }
+                    writeToTrack(payload, byteCount)
                 }
                 'R' -> {
                     playing = true
@@ -194,6 +273,7 @@ internal object SoloistAudio {
                 }
                 'F' -> {
                     vocalReducer.reset()
+                    stems.reset()
                     runCatching { track?.pause(); track?.flush() }
                 }
                 else -> {
