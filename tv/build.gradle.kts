@@ -499,6 +499,10 @@ dependencies {
     implementation("com.hierynomus:smbj:0.15.0")
 
     // ---- Automix: on-device beat/downbeat model (Beat This!, MIT-licensed) ----
+    // ---- Karaoke: Square's LiteRT MDX-Net / Spleeter stem separators ----
+    implementation("com.google.ai.edge.litert:litert:2.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu:2.4.2")
+
     // onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the same
     // tag holding only the operators Automix's two models use: ~25 MB less per
     // ABI than the published AAR, which carries every operator plus the WebGPU,
