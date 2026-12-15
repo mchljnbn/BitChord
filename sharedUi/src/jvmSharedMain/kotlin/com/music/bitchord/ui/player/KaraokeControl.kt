@@ -1,60 +1,44 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.karaoke_basic_mode
-import com.music.bitchord.sharedui.resources.karaoke_label
-import com.music.bitchord.sharedui.resources.karaoke_vocals
-import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 
-/**
- * The player's handle on Karaoke mode, handed down by the host app.
- *
- * The switch and the level live in the app's settings, next to the audio
- * processors that act on them; this holds them as [State] so the control
- * below is the only thing that recomposes when either moves, not the whole
- * player the control sits in.
- *
- * [vocalLevel] is how much of the vocal is left in the mix: 0f is muted, 1f is
- * as recorded. [basicMode] says the processing behind it is the lightweight
- * centre-channel reduction rather than AI separation, and the control says so
- * on its face; it is false only for an engine that really separates stems.
- */
 @Immutable
 class KaraokeControl(
     val enabled: State<Boolean>,
@@ -64,24 +48,9 @@ class KaraokeControl(
     val onVocalLevelChange: (Float) -> Unit,
 )
 
-/** Null where the host has no Karaoke to offer, in which case the control is not drawn. */
 val LocalKaraokeControl = staticCompositionLocalOf<KaraokeControl?> { null }
 
-/**
- * The Karaoke control of the Lyrics tab: a disc in the family of the
- * translate and romanize discs either side of it (see [TranslationToggleButton]),
- * with the vocal level opening above it while Karaoke is on.
- *
- * The disc is lit exactly as the other two are when theirs is on, so the state
- * reads the same way across the row. The level control grows out of the disc
- * on the controls' own fade and is gone with Karaoke, leaving the lyrics
- * nothing more over them than the disc.
- *
- * @param enabled false while the controls are on their way out, as for the
- *   other discs: a control at a fifth of its opacity is not a target.
- * @param onInteract told on every touch, so the lyrics' idle timer starts
- *   again and the controls are not taken away from under a moving slider.
- */
+/** Square-style vertical microphone dial, adapted to BitChord's vocal-level semantics. */
 @Composable
 internal fun KaraokeLyricsControl(
     enabled: Boolean,
@@ -90,113 +59,131 @@ internal fun KaraokeLyricsControl(
 ) {
     val control = LocalKaraokeControl.current ?: return
     val active by control.enabled
-    val level by control.vocalLevel
-    val chrome = LocalPlayerChrome.current
-    val tint = when {
-        !enabled -> chromeWhite(0.42f)
-        active -> Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
-        else -> chromeWhite(0.78f)
+    val vocalLevel by control.vocalLevel
+    var open by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
+    var lastTouch by remember { mutableStateOf(0L) }
+    val latestLevel = rememberUpdatedState(vocalLevel)
+    val latestOpen = rememberUpdatedState(open)
+    val latestActive = rememberUpdatedState(active)
+    val change = rememberUpdatedState(control.onVocalLevelChange)
+    val toggle = rememberUpdatedState(control.onToggle)
+    val density = LocalDensity.current
+
+    LaunchedEffect(open, lastTouch) {
+        if (!open) return@LaunchedEffect
+        delay(IDLE_MS)
+        open = false
     }
-    val discAlpha by animateFloatAsState(
-        targetValue = if (active) 0.34f else 0.18f,
-        label = "karaokeDisc",
+    LaunchedEffect(enabled) {
+        if (!enabled) open = false
+    }
+
+    val height by animateDpAsState(
+        targetValue = if (open) OPEN_HEIGHT else CLOSED_SIZE,
+        animationSpec = tween(220),
+        label = "karaokeDialHeight",
     )
-    val reveal by animateFloatAsState(
-        targetValue = if (active) 1f else 0f,
-        animationSpec = tween(if (active) 240 else 160),
-        label = "karaokeLevelReveal",
+    val grip by animateFloatAsState(
+        targetValue = when {
+            dragging -> 1.08f
+            pressed -> 0.94f
+            else -> 1f
+        },
+        animationSpec = tween(140),
+        label = "karaokeDialGrip",
     )
-    val label = stringResource(Res.string.karaoke_label)
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (reveal > 0.01f) {
-            Column(
-                modifier = Modifier
-                    .graphicsLayer {
-                        alpha = reveal
-                        // Rises out of the disc as it arrives, and sinks back into it.
-                        translationY = (1f - reveal) * 10.dp.toPx()
-                        val grow = 0.94f + 0.06f * reveal
-                        scaleX = grow
-                        scaleY = grow
+    val fill by animateFloatAsState(
+        targetValue = if (open) 1f - vocalLevel else 0f,
+        animationSpec = tween(160),
+        label = "karaokeDialFill",
+    )
+    val travelPx = with(density) { OPEN_HEIGHT.toPx() } * 1.25f
+
+    Box(
+        modifier
+            .width(CLOSED_SIZE)
+            .height(height)
+            .graphicsLayer { scaleX = grip; scaleY = grip }
+            .clip(RoundedCornerShape(percent = 50))
+            .background(Color.White.copy(alpha = if (active) 0.22f else 0.12f))
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val first = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = PointerEventPass.Initial,
+                    )
+                    first.consume()
+                    pressed = true
+                    lastTouch = System.currentTimeMillis()
+                    onInteract()
+                    var moved = 0f
+                    var level = latestLevel.value
+                    var opened = latestOpen.value
+
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pointer = event.changes.firstOrNull { it.id == first.id } ?: break
+                        if (!pointer.pressed) break
+                        val step = pointer.positionChange().y
+                        pointer.consume()
+                        if (step != 0f) {
+                            moved += abs(step)
+                            if (!opened && moved >= viewConfiguration.touchSlop) {
+                                opened = true
+                                open = true
+                                if (!latestActive.value) toggle.value()
+                                level = latestLevel.value
+                            }
+                            if (opened) {
+                                dragging = true
+                                level = (level + step / travelPx).coerceIn(0f, 1f)
+                                if (level > 1f - OFF_BELOW) level = 1f
+                                change.value(level)
+                                lastTouch = System.currentTimeMillis()
+                            }
+                        }
                     }
-                    .widthIn(max = 236.dp)
-                    .clip(CircleShape)
-                    .additiveChrome(chrome)
-                    .background(Color.White.copy(alpha = 0.18f))
-                    // A tap on the capsule is not a tap on the lyrics beneath it.
-                    .pointerInput(Unit) { detectTapGestures { } },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(Res.string.karaoke_vocals),
-                        color = tint,
-                        fontSize = 12.sp,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    ThinSlider(
-                        value = level,
-                        onValueChange = {
-                            onInteract()
-                            control.onVocalLevelChange(it)
-                        },
-                        idleHeight = 6.dp,
-                        activeHeight = 10.dp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "${(level * 100f).roundToInt()}%",
-                        color = tint,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.End,
-                        modifier = Modifier.width(34.dp),
-                    )
+
+                    dragging = false
+                    pressed = false
+                    if (moved < viewConfiguration.touchSlop) {
+                        if (opened) {
+                            toggle.value()
+                            open = false
+                        } else {
+                            if (!latestActive.value) toggle.value()
+                            open = true
+                        }
+                        lastTouch = System.currentTimeMillis()
+                    }
                 }
-                if (control.basicMode) {
-                    // Said on its face: this is not AI separation, and the
-                    // vocal is reduced rather than lifted out.
-                    Text(
-                        text = stringResource(Res.string.karaoke_basic_mode),
-                        color = chromeWhite(0.6f),
-                        fontSize = 10.sp,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                    )
-                } else {
-                    Spacer(Modifier.height(8.dp))
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-        Column(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .additiveChrome(chrome)
-                .background(Color.White.copy(alpha = discAlpha))
-                .toggleable(
-                    value = active,
-                    enabled = enabled,
-                    role = Role.Switch,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onValueChange = {
-                        onInteract()
-                        control.onToggle()
-                    },
-                ),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Mic,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(19.dp),
+            },
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        if (fill > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(height * fill)
+                    .background(Color.White.copy(alpha = 0.24f)),
             )
         }
+        Icon(
+            imageVector = Icons.Rounded.Mic,
+            contentDescription = "Karaoke vocal removal",
+            tint = if (active) Color.White else Color.White.copy(alpha = 0.76f),
+            modifier = Modifier
+                .align(if (open) Alignment.BottomCenter else Alignment.Center)
+                .padding(bottom = if (open) 11.dp else 0.dp)
+                .size(20.dp),
+        )
     }
 }
+
+private val CLOSED_SIZE = 44.dp
+private val OPEN_HEIGHT = 136.dp
+private const val IDLE_MS = 2_600L
+private const val OFF_BELOW = 0.04f

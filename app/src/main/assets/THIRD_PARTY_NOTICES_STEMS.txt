@@ -1,0 +1,18 @@
+Square streaming stem-separation implementation
+Copyright (C) 2026 Lelonio
+Source: https://github.com/Lelonio/Square
+License: GNU General Public License v3.0 or later.
+The adapted Kotlin implementation is in app/src/main/java/com/music/bitchord/playback/stems/.
+
+KUIELab MDX-Net vocal model
+Model: kuielab_a_vocals_96_parts.bin
+License: MIT (model attribution and license as documented by Square).
+Distributed separately by the Square stems-1 release:
+https://github.com/Lelonio/Square/releases/tag/stems-1
+
+Deezer Spleeter two-stem model
+Model: spleeter_2stems_128.bin
+Copyright: Deezer
+License: MIT.
+Distributed separately by the Square stems-1 release:
+https://github.com/Lelonio/Square/releases/tag/stems-1

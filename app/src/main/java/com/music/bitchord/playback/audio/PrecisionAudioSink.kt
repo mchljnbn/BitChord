@@ -326,13 +326,20 @@ class PrecisionAudioSink(
         if (outArm != null && loopGenerating) return generateLoop(outArm, outEncoding)
         val inArm = port.inArm
 
-        // AI Karaoke buffers model windows off-thread and returns separated PCM here.
-        if ((dspChain.karaoke.aiEnabled || dspChain.karaoke.aiPipeline?.hasPending() == true) &&
-            outArm == null && inArm == null
-        ) {
+        // AI Karaoke sends stereo PCM through Square's streaming stem separator.
+        if (dspChain.karaoke.aiEnabled && outArm == null && inArm == null) {
             return handleKaraokeAiBuffer(
                 inputBuffer, presentationTimeUs, inEncoding, outEncoding, bytesPerFrame,
             )
+        }
+        // When Karaoke is switched off, finish and drain the already-buffered
+        // audio before allowing newer dry PCM to overtake it.
+        if (!dspChain.karaoke.aiEnabled &&
+            (karaokeAiOutput != null || dspChain.karaoke.aiPipeline?.hasPending() == true) &&
+            outArm == null && inArm == null
+        ) {
+            if (!drainKaraokeAiOutput(outEncoding)) return false
+            if (karaokeAiOutput != null || dspChain.karaoke.aiPipeline?.hasPending() == true) return false
         }
 
         // 1. Drain pending output from previous cycle if delegate had backpressure
@@ -479,8 +486,8 @@ class PrecisionAudioSink(
     }
 
     /**
-     * AI Karaoke's delayed path. Decoder blocks are copied into a bounded
-     * model-window queue; ONNX runs on KaraokeAiPipeline's worker, never here.
+     * AI Karaoke's delayed path. Decoder blocks are pushed into Square's
+     * streaming StemSeparator; its worker runs LiteRT inference off this thread.
      */
     private fun handleKaraokeAiBuffer(
         inputBuffer: ByteBuffer,
@@ -525,7 +532,7 @@ class PrecisionAudioSink(
         return !inputBuffer.hasRemaining()
     }
 
-    /** Moves completed AI windows to the delegate in ordinary DSP-sized blocks. */
+    /** Moves completed separated stem blocks to the delegate in ordinary DSP-sized blocks. */
     private fun drainKaraokeAiOutput(outEncoding: PcmEncoding): Boolean {
         val pipeline = dspChain.karaoke.aiPipeline ?: return true
         while (true) {
@@ -856,7 +863,7 @@ class PrecisionAudioSink(
 
     override fun isEnded(): Boolean {
         if (isPrecisionActive && (outputByteBuffer.hasRemaining() || karaokeAiOutput != null ||
-                (dspChain.karaoke.aiEnabled && dspChain.karaoke.aiPipeline?.hasPending() == true))) {
+                (dspChain.karaoke.aiPipeline?.hasPending() == true))) {
             return false
         }
         return delegate.isEnded()
@@ -864,7 +871,7 @@ class PrecisionAudioSink(
 
     override fun hasPendingData(): Boolean {
         if (isPrecisionActive && (outputByteBuffer.hasRemaining() || karaokeAiOutput != null ||
-                (dspChain.karaoke.aiEnabled && dspChain.karaoke.aiPipeline?.hasPending() == true))) {
+                (dspChain.karaoke.aiPipeline?.hasPending() == true))) {
             return true
         }
         return delegate.hasPendingData()

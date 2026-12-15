@@ -392,15 +392,10 @@ object AppSettings {
     val spatialAudio = MutableStateFlow(false)
 
     /**
-     * Karaoke amount: 0f = as recorded, 1f = maximum vocal reduction via
-     * centre-channel cancellation. Runs inside ExoPlayer's own audio
-     * processor pipeline (see [KaraokeProcessor]), so it works on any
-     * stereo stream without needing stems from Spotify.
+     * Karaoke amount: 0f = as recorded, 1f = maximum vocal reduction.
+     * Separation uses Square's on-device MDX-Net / Spleeter stem models.
      */
     val karaokeAmount = MutableStateFlow(0f)
-
-    /** Use on-device Open-Unmix instead of basic centre cancellation. */
-    val karaokeAiEnabled = MutableStateFlow(true)
 
     /**
      * The Lyrics tab's Karaoke switch. Kept apart from the level so that
@@ -1102,7 +1097,6 @@ object AppSettings {
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
-        karaokeAiEnabled.value = prefs.getBoolean(KEY_KARAOKE_AI_ENABLED, true)
         // Older installs only saved the amount: read it as on, at the level it implies.
         val savedKaraokeAmount = prefs.getFloat(KEY_KARAOKE_AMOUNT, 0f)
         karaokeEnabled.value = prefs.getBoolean(KEY_KARAOKE_ENABLED, savedKaraokeAmount > 0f)
@@ -1488,12 +1482,6 @@ object AppSettings {
         karaokeEnabled.value = amount > 0f
         if (amount > 0f) karaokeVocalLevel.value = 1f - amount
         publishKaraoke()
-    }
-
-    /** Selects neural source separation instead of basic centre cancellation. */
-    fun setKaraokeAiEnabled(enabled: Boolean) {
-        karaokeAiEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_KARAOKE_AI_ENABLED, enabled).apply()
     }
 
     /** The Lyrics tab's switch. */
@@ -2497,7 +2485,6 @@ object AppSettings {
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_KARAOKE_AMOUNT = "karaoke_amount"
-    private const val KEY_KARAOKE_AI_ENABLED = "karaoke_ai_enabled"
     private const val KEY_KARAOKE_ENABLED = "karaoke_enabled"
     private const val KEY_KARAOKE_VOCAL_LEVEL = "karaoke_vocal_level"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"

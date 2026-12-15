@@ -1,5 +1,7 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.playback.stems.Stems
+
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -1526,8 +1528,9 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         AutomixModels.install(this)
-        karaokeProcessorA.installAiPipeline { AutomixModels.path(AutomixModels.VOCALS) }
-        karaokeProcessorB.installAiPipeline { AutomixModels.path(AutomixModels.VOCALS) }
+        Stems.init(this)
+        karaokeProcessorA.installAiPipeline { Stems.separator() }
+        karaokeProcessorB.installAiPipeline { Stems.separator() }
 
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
@@ -8374,7 +8377,21 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.karaokeAmount.collect { applyKaraokeAmount() }
         }
         scope.launch {
-            AppSettings.karaokeAiEnabled.collect { applyKaraokeAmount() }
+            AppSettings.karaokeEnabled.collect { applyKaraokeAmount() }
+        }
+        scope.launch {
+            Stems.state.collect { applyKaraokeAmount() }
+        }
+        scope.launch {
+            var previousChoice = Stems.choice.value
+            Stems.choice.collect { choice ->
+                if (choice != previousChoice) {
+                    karaokeProcessorA.reloadAiPipeline()
+                    karaokeProcessorB.reloadAiPipeline()
+                    previousChoice = choice
+                }
+                applyKaraokeAmount()
+            }
         }
         scope.launch {
             AppSettings.loudnessNormalization.collect {
@@ -8461,9 +8478,11 @@ class PlaybackService : MediaLibraryService() {
         val amount = AppSettings.karaokeAmount.value
         karaokeProcessorA.amount = amount
         karaokeProcessorB.amount = amount
-        val useAi = amount > 0f && AppSettings.karaokeAiEnabled.value
-        karaokeProcessorA.aiEnabled = useAi
-        karaokeProcessorB.aiEnabled = useAi
+        val useAi = AppSettings.karaokeEnabled.value
+        if (useAi) Stems.want()
+        val modelReady = Stems.state.value == Stems.State.READY
+        karaokeProcessorA.aiEnabled = useAi && modelReady
+        karaokeProcessorB.aiEnabled = useAi && modelReady
     }
 
     /**

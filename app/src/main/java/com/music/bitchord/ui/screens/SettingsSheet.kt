@@ -166,6 +166,7 @@ import com.music.bitchord.playback.AudioOutputStatus
 import com.music.bitchord.playback.audio.bitperfect.BitPerfectOutput
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.playback.smart.AutomixModels
+import com.music.bitchord.playback.stems.Stems
 import com.music.bitchord.R
 import com.music.bitchord.data.sources.DeviceCodecs
 import com.music.bitchord.data.settings.AudioQuality
@@ -227,6 +228,11 @@ fun SettingsScreen(
     onOpenChoice: (SettingsChoiceKind) -> Unit = {},
 ) {
     val context = LocalContext.current
+    LaunchedEffect(context.applicationContext) { Stems.init(context.applicationContext) }
+
+    val stemModelState by Stems.state.collectAsStateWithLifecycle()
+    val stemModelProgress by Stems.progress.collectAsStateWithLifecycle()
+    val stemModelChoice by Stems.choice.collectAsStateWithLifecycle()
 
     val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
     val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
@@ -234,7 +240,6 @@ fun SettingsScreen(
     val crossfade by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFade by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val automixModels by AutomixModels.state.collectAsStateWithLifecycle()
-    val vocalModelState by AutomixModels.vocalState.collectAsStateWithLifecycle()
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
@@ -932,7 +937,6 @@ fun SettingsScreen(
                 }
             }
             val karaokeAmount by AppSettings.karaokeAmount.collectAsStateWithLifecycle()
-            val karaokeAiEnabled by AppSettings.karaokeAiEnabled.collectAsStateWithLifecycle()
             row(stringResource(R.string.karaoke), "mic", "voice") {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
@@ -951,41 +955,36 @@ fun SettingsScreen(
                     )
                 }
             }
-            row(stringResource(R.string.karaoke_ai), "mic", "sparkles") {
-                BypassedByBitPerfect(bitPerfectReady) {
-                    SettingsRow(
-                        icon = SfIcons.Karaoke,
-                        title = stringResource(R.string.karaoke_ai),
-                        subtitle = stringResource(R.string.karaoke_ai_subtitle),
-                        trailing = {
-                            androidx.compose.material3.Switch(
-                                checked = karaokeAiEnabled,
-                                onCheckedChange = { enabled ->
-                                    AppSettings.setKaraokeAiEnabled(enabled)
-                                    if (enabled && vocalModelState != AutomixModels.State.Ready) {
-                                        AutomixModels.downloadVocals()
-                                    }
-                                },
-                            )
-                        },
-                        onClick = { AppSettings.setKaraokeAiEnabled(!karaokeAiEnabled) },
-                    )
-                }
-            }
-            row("AI vocal model", "karaoke", "vocal", "download", "open-unmix") {
-                val modelReady = vocalModelState == AutomixModels.State.Ready
-                val modelSubtitle = when (val model = vocalModelState) {
-                    AutomixModels.State.Ready -> "On-device Open-Unmix model ready"
-                    AutomixModels.State.Missing -> "Download vocal model (9 MB) — required for AI separation"
-                    AutomixModels.State.Failed -> "Download failed — tap to retry"
-                    is AutomixModels.State.Downloading ->
-                        "Downloading vocal model… " + (model.fraction * 100).toInt() + "%"
+            row("AI separation model", "karaoke", "vocal", "mdx-net", "spleeter") {
+                val modelDescription = if (stemModelChoice == Stems.Choice.QUALITY) {
+                    "Quality · KUIELab MDX-Net · GPU · 15 MB"
+                } else {
+                    "Light · Spleeter 2-stems · CPU · 39 MB"
                 }
                 SettingsRow(
-                    icon = if (modelReady) SfIcons.Downloaded else SfIcons.Download,
+                    icon = SfIcons.Karaoke,
+                    title = "AI separation model",
+                    subtitle = modelDescription,
+                    onClick = {
+                        Stems.choose(
+                            if (stemModelChoice == Stems.Choice.QUALITY) Stems.Choice.LIGHT else Stems.Choice.QUALITY,
+                        )
+                    },
+                )
+            }
+            row("AI vocal model", "karaoke", "vocal", "download", "litert") {
+                val modelSubtitle = when (stemModelState) {
+                    Stems.State.ABSENT -> "Not downloaded · tap to download"
+                    Stems.State.DOWNLOADING -> "Downloading · " + (stemModelProgress * 100f).toInt() + "%"
+                    Stems.State.LOADING -> "Preparing the on-device separator…"
+                    Stems.State.READY -> "Ready · AI vocal separation is available"
+                    Stems.State.FAILED -> "Download or model load failed · tap to retry"
+                }
+                SettingsRow(
+                    icon = if (stemModelState == Stems.State.READY) SfIcons.Downloaded else SfIcons.Download,
                     title = "AI vocal model",
                     subtitle = modelSubtitle,
-                    onClick = { if (!modelReady) AutomixModels.downloadVocals() },
+                    onClick = { Stems.want() },
                 )
             }
             // The system panel is not listed here as well. A device with a

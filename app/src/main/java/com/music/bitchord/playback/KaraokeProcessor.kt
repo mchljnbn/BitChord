@@ -5,28 +5,14 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import com.music.bitchord.playback.audio.AudioBlock
+import com.music.bitchord.playback.stems.StemSeparator
 
 /**
- * Karaoke mode: centre-channel cancellation on a finished stereo mix.
+ * Karaoke state and lifecycle for the AI stem separator.
  *
- * A voice is almost always mixed dead centre, so taking away what the two
- * channels have in common takes the voice with it. What remains is the
- * side signal — reverb, off-center instruments, crowd noise — which is
- * exactly what a karaoke track should be.
- *
- * [amount] runs from 0f (as recorded, untouched) to 1f (maximum vocal
- * reduction: pure side signal). Between, the centre is scaled down while
- * the side is preserved, so the result never goes completely silent on
- * a mono source and never loses the band on a wide one.
- *
- * O(1) per sample, no FFT, no convolution — cheap enough to run inside
- * ExoPlayer's own audio processor pipeline on every frame.
- *
- * Not what Apple Music does: their karaoke is separate recordings — the
- * label's own stems, one per instrument — and there is no such thing to
- * ask Spotify for. This is the oldest trick in the book and the only one
- * available to a player holding a finished stereo mix. See Square's
- * [AudioEffects] for the same approach.
+ * Vocal removal is performed by [KaraokeAiPipeline] using Square's MDX-Net
+ * or Spleeter model. There is deliberately no centre-channel fallback: when
+ * a selected model is unavailable, the source remains untouched.
  */
 @UnstableApi
 class KaraokeProcessor : BaseAudioProcessor() {
@@ -36,15 +22,20 @@ class KaraokeProcessor : BaseAudioProcessor() {
 
     @Volatile var aiEnabled: Boolean = false
         set(value) {
+            val wasEnabled = field
             field = value
-            if (!value) aiPipeline?.finish()
+            if (wasEnabled && !value) aiPipeline?.finish()
         }
 
-    @Volatile var aiPipeline: KaraokeAiPipeline? = null
+    @Volatile internal var aiPipeline: KaraokeAiPipeline? = null
         private set
 
-    fun installAiPipeline(modelPath: () -> String) {
-        if (aiPipeline == null) aiPipeline = KaraokeAiPipeline(modelPath)
+    internal fun installAiPipeline(separatorProvider: () -> StemSeparator?) {
+        if (aiPipeline == null) aiPipeline = KaraokeAiPipeline(separatorProvider)
+    }
+
+    internal fun reloadAiPipeline() {
+        aiPipeline?.reload()
     }
 
     private var sampleRate: Int = 0
@@ -59,36 +50,8 @@ class KaraokeProcessor : BaseAudioProcessor() {
 
     override fun isActive(): Boolean = channelCount == 2 && sampleRate > 0 && amount > 0f
 
-    /**
-     * Processes interleaved Float32 audio samples in [block] in-place.
-     * Centre-channel cancellation: out = side + centre * (1 - amount).
-     * At amount = 1f the result is pure side signal (L - R), with vocals
-     * removed. At amount = 0f the input passes through unchanged.
-     */
-    fun process(block: AudioBlock) {
-        if (aiEnabled || amount <= 0f || block.frameCount == 0) return
-        if (block.channelCount != 2) return // Karaoke only applies to stereo
-
-        val totalSamples = block.frameCount * 2
-        var idx = 0
-        while (idx < totalSamples) {
-            val left = block.samples[idx]
-            val right = block.samples[idx + 1]
-
-            // Mid/side decomposition.
-            val centre = (left + right) * 0.5f
-            val side = (left - right) * 0.5f
-
-            // Reduce centre, keep side. At amount=1f this is pure side.
-            val out = side + centre * (1f - amount)
-
-            // Both channels get the same side signal — the result is mono
-            // but keeps all the off-centre information.
-            block.samples[idx] = out
-            block.samples[idx + 1] = out
-            idx += 2
-        }
-    }
+    /** AI vocal processing is exclusively handled by the streaming stem pipeline. */
+    fun process(block: AudioBlock) = Unit
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT ||

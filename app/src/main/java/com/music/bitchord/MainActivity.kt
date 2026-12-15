@@ -5009,7 +5009,7 @@ private fun BitChordApp(
                 }
                 // The Lyrics tab's Karaoke control. Handed down as State, not read here, so
                 // moving the level slider recomposes the control and nothing around it.
-                // The playback sink now uses buffered Open-Unmix separation.
+                // Playback uses Square's streaming MDX-Net / Spleeter stem separator.
                 val karaokeEnabledState = AppSettings.karaokeEnabled.collectAsStateWithLifecycle()
                 val karaokeLevelState = AppSettings.karaokeVocalLevel.collectAsStateWithLifecycle()
                 val karaokeControl = remember {
