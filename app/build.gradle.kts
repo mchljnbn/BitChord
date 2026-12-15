@@ -555,6 +555,12 @@ dependencies {
     // ---- SMB file shares: pure-Java SMB2/3 client (listing + streaming) ----
     implementation("com.hierynomus:smbj:0.15.0")
 
+    // ---- Karaoke: Square's LiteRT MDX-Net / Spleeter stem separators ----
+    // Keep the exact LiteRT version Square uses; MDX-Net runs on GPU and
+    // Spleeter is the CPU fallback for devices without a compatible GPU.
+    implementation("com.google.ai.edge.litert:litert:2.4.2")
+    implementation("com.google.ai.edge.litert:litert-gpu:2.4.2")
+
     // ---- Automix: on-device beat/downbeat model (Beat This!, MIT-licensed) ----
     // onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the same
     // tag holding only the operators Automix's two models use: ~25 MB less per
