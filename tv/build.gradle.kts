@@ -502,6 +502,7 @@ dependencies {
     // ---- Karaoke: Square's LiteRT MDX-Net / Spleeter stem separators ----
     implementation("com.google.ai.edge.litert:litert:2.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu:2.4.2")
+    compileOnly("org.checkerframework:checker-qual:3.49.2")
 
     // onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the same
     // tag holding only the operators Automix's two models use: ~25 MB less per

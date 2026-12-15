@@ -560,6 +560,7 @@ dependencies {
     // Spleeter is the CPU fallback for devices without a compatible GPU.
     implementation("com.google.ai.edge.litert:litert:2.4.2")
     implementation("com.google.ai.edge.litert:litert-gpu:2.4.2")
+    compileOnly("org.checkerframework:checker-qual:3.49.2")
 
     // ---- Automix: on-device beat/downbeat model (Beat This!, MIT-licensed) ----
     // onnxruntime-android 1.28.0 with libonnxruntime.so rebuilt from the same
