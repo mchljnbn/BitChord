@@ -18,7 +18,7 @@ internal object SoloistAudio {
     private const val TAG = "SoloistAudio"
 
     /** How long a stream may go quiet, while playing, before what the AI holds is played out. */
-    private const val IDLE_FLUSH_NANOS = 400_000_000L
+    private const val IDLE_FLUSH_NANOS = 3_000_000_000L
     @Volatile private var reader: Thread? = null
     @Volatile private var track: AudioTrack? = null
     @Volatile private var sampleRate = 44100
@@ -134,7 +134,7 @@ internal object SoloistAudio {
                     .setChannelMask(mask)
                     .build(),
             )
-            .setBufferSizeInBytes((minimum * 2).coerceAtLeast(8192))
+            .setBufferSizeInBytes(maxOf(minimum * 2, sampleRate * channels, 8192))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         track = created
