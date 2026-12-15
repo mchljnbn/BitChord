@@ -80,7 +80,7 @@ internal class StemSeparator(private val net: VocalNet) {
 
     private val worker = Thread({ work() }, "stems").apply {
         // Below the UI: what is held ahead covers for a moment of waiting.
-        priority = Thread.NORM_PRIORITY - 1
+        priority = Thread.NORM_PRIORITY + 1
         isDaemon = true
         start()
     }
