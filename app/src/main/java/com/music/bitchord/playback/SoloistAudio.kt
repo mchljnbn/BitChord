@@ -40,10 +40,12 @@ internal object SoloistAudio {
      * It takes the audio over from the basic [vocalReducer], which stays as the fallback for
      * everything else: no model yet, or no GPU that can run it.
      */
-    private val stems = SoloistStems()
-
-    /** Everything written to the [AudioTrack] goes through here: the AI separation and the direct path alike. */
-    private val sink: (ByteArray, Int) -> Unit = { bytes, size -> writeToTrack(bytes, size) }
+    private val stems = SoloistStems(
+        amount = { AppSettings.karaokeAmount.value },
+        playing = { playing },
+        speaker = { bytes, size -> writeToTrack(bytes, size) },
+        speakerBufferFrames = { track?.bufferSizeInFrames ?: 0 },
+    )
 
     /**
      * How far behind the decoder what is heard is, in milliseconds. Soloist's playback position is
@@ -153,7 +155,7 @@ internal object SoloistAudio {
         while (!Thread.currentThread().isInterrupted) {
             if (input.available() > 0) return
             if (playing && System.nanoTime() - idleSince > IDLE_FLUSH_NANOS) {
-                stems.finish(AppSettings.karaokeAmount.value, sink)
+                stems.finish()
                 return
             }
             if (!playing) idleSince = System.nanoTime()
@@ -210,6 +212,7 @@ internal object SoloistAudio {
 
                     // The AI separation, when Karaoke is on and the model is ready: the packet is
                     // handed to it and what it has finished is written in its place.
+                    if (karaoke <= 0f) stems.clearDisabled()
                     if (karaoke > 0f && stems.available()) {
                         val count = length / (if (isFloat) 4 else 2)
                         val pcm = stems.buffer(count / 2)
@@ -222,11 +225,11 @@ internal object SoloistAudio {
                             val source = ByteBuffer.wrap(data, 0, length).order(ByteOrder.LITTLE_ENDIAN)
                             for (i in 0 until count) pcm[i] = source.short
                         }
-                        stems.feed(pcm, count / 2, karaoke, sink)
+                        stems.feed(pcm, count / 2)
                         continue
                     }
                     // Otherwise whatever the AI still holds is heard before anything newer.
-                    if (stems.hasPending()) stems.finish(karaoke, sink)
+                    if (stems.hasPending()) stems.finish()
 
                     val payload: ByteArray
                     val byteCount: Int

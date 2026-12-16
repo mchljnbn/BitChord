@@ -258,12 +258,16 @@ internal class SpotifyPlayer(
             .setPlaylist(playlist)
             .setCurrentMediaItemIndex(if (items.isEmpty()) C.INDEX_UNSET else index)
             .setContentPositionMs {
+                // Soloist's position is where its decoder is. While the AI vocal separation holds
+                // the music back to work on it, what is heard is that far behind, and the position
+                // (the seek bar, the lyrics) is held back by the same amount to match it.
+                val heardBehind = SoloistAudio.outputDelayMs()
                 val base = positionMs.coerceAtLeast(0L)
                 if (playWhenReady && safeState == Player.STATE_READY) {
                     val elapsed = (System.currentTimeMillis() - positionUpdatedAtMs).coerceAtLeast(0L)
-                    val pos = base + elapsed
+                    val pos = (base + elapsed - heardBehind).coerceAtLeast(0L)
                     if (duration != C.TIME_UNSET) pos.coerceAtMost(duration.coerceAtLeast(0L)) else pos
-                } else base
+                } else (base - heardBehind).coerceAtLeast(0L)
             }
             .setShuffleModeEnabled(shuffleModeEnabled)
             .setRepeatMode(repeatMode)
